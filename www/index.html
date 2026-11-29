@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="th"><head><meta charset="utf-8">
+<title>Sky Strike – เกมขับเครื่องบินรบ</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>✈️</text></svg>">
+<style>
+:root{--hud:#7dffd8;--red:#ff4b4b;--blue:#3aa0ff;--panel:rgba(8,30,42,.6);color-scheme:dark;box-sizing:border-box}
+html,body{height:100%;margin:0;overflow:hidden;background:#0a2c4d;touch-action:none;user-select:none;-webkit-user-select:none;font-family:'Chakra Petch',system-ui,sans-serif;color:var(--hud)}
+canvas{position:fixed;inset:0;width:100%;height:100%}
+#hud,#radar{pointer-events:none}
+#radar{inset:auto;left:calc(12px + env(safe-area-inset-left,0px));top:calc(62px + env(safe-area-inset-top,0px));width:104px;height:104px}
+#pause{position:fixed;left:calc(12px + env(safe-area-inset-left,0px));top:calc(12px + env(safe-area-inset-top,0px));width:40px;height:40px;border-radius:8px;border:1.5px solid var(--hud);background:var(--panel);color:var(--hud);font:700 16px inherit}
+#bars{position:fixed;top:calc(14px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);width:min(56vw,420px);display:flex;gap:6px;pointer-events:none}
+#bars div{flex:1;height:12px;border:1.5px solid #dff;background:var(--panel);display:flex}
+#bars i{display:block;height:100%;transition:width .2s}
+#pb i{background:var(--blue)}#eb{flex-direction:row-reverse}#eb i{background:var(--red)}
+#msg{position:fixed;top:calc(44px + env(safe-area-inset-top,0px));left:0;right:0;text-align:center;font-weight:700;font-size:15px;color:var(--red);text-shadow:0 0 6px #000;pointer-events:none;line-height:1.5}
+#info{position:fixed;bottom:calc(214px + env(safe-area-inset-bottom,0px));left:0;right:0;text-align:center;font-weight:700;font-size:14px;color:#ffc66b;text-shadow:0 0 5px #000;pointer-events:none}
+#stick{position:fixed;left:calc(22px + env(safe-area-inset-left,0px));bottom:calc(30px + env(safe-area-inset-bottom,0px));width:140px;height:140px;border-radius:50%;border:1.5px solid var(--hud);background:rgba(125,255,216,.08)}
+#knob{position:absolute;left:50%;top:50%;width:58px;height:58px;margin:-29px;border-radius:50%;background:rgba(125,255,216,.35);border:1.5px solid var(--hud)}
+#btns{position:fixed;right:calc(70px + env(safe-area-inset-right,0px));bottom:calc(30px + env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;gap:10px;align-items:flex-end}
+#btns .row{display:flex;gap:10px}
+.b{min-width:84px;height:50px;padding:0 10px;border-radius:8px;border:1.5px solid var(--hud);background:var(--panel);color:var(--hud);font:700 15px inherit}
+.b:active,.b.on{background:rgba(125,255,216,.35)}
+#fire{height:64px;min-width:130px;border-color:#ffc66b;color:#ffc66b;font-size:18px}
+#gas{position:fixed;right:calc(14px + env(safe-area-inset-right,0px));bottom:calc(30px + env(safe-area-inset-bottom,0px));width:42px;height:150px;border:1.5px solid var(--hud);border-radius:6px;background:var(--panel);overflow:hidden}
+#gf{position:absolute;left:0;right:0;bottom:0;background:linear-gradient(#e8d85a,#4caf50)}
+#gas span{position:absolute;top:4px;left:0;right:0;text-align:center;font-size:11px;font-weight:700;pointer-events:none}
+#hit{position:fixed;inset:0;background:radial-gradient(transparent 40%,rgba(255,0,0,.55));opacity:0;pointer-events:none}
+#ov{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:rgba(5,22,40,.78);text-align:center;padding:24px}
+#ov h1{margin:0;font-size:44px;color:#fff}#ov p{margin:0;max-width:420px;line-height:1.6;color:#bfeee0}
+#go{height:56px;padding:0 36px;border-radius:8px;border:1.5px solid #ffc66b;background:rgba(255,198,107,.15);color:#ffc66b;font:700 20px inherit}
+</style></head><body>
+<canvas id="c"></canvas><canvas id="hud"></canvas><canvas id="radar"></canvas>
+<div id="hit"></div>
+<button id="pause" aria-label="หยุดเกม">II</button>
+<div id="bars"><div id="pb"><i></i></div><div id="eb"><i></i></div></div>
+<div id="msg"></div><div id="info"></div>
+<div id="stick"><div id="knob"></div></div>
+<div id="btns"><div class="row"><button class="b" id="msl">มิสไซล์ 8</button><button class="b" id="flr">ฟลาร์ 30</button></div><div class="row"><button class="b" id="lv">ทรงตัว: เปิด</button><button class="b" id="fire">ยิง</button></div></div>
+<div id="gas"><div id="gf"></div><span>คันเร่ง</span></div>
+<div id="ov"><h1 id="t">Sky Strike</h1><p id="s"></p><button id="go">เริ่มบิน</button></div>
+<script src="three.min.js"></script>
+<script>
+const $=i=>document.getElementById(i),clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),wr=a=>{while(a>Math.PI)a-=2*Math.PI;while(a<-Math.PI)a+=2*Math.PI;return a};
+const R=new THREE.WebGLRenderer({canvas:$('c'),antialias:true}),S=new THREE.Scene(),cam=new THREE.PerspectiveCamera(65,1,1,9000);
+S.background=new THREE.Color(0x7ec8f5);S.fog=new THREE.Fog(0x9fd8f7,700,5500);
+S.add(new THREE.HemisphereLight(0xffffff,0x3a7a9a,.95));const sun=new THREE.DirectionalLight(0xfff2cc,.9);sun.position.set(300,600,200);S.add(sun);
+const M=(c,o)=>new THREE.MeshLambertMaterial(Object.assign({color:c,flatShading:true},o));
+const sea=new THREE.Mesh(new THREE.PlaneGeometry(16000,16000),M(0x1f9ad6));sea.rotation.x=-Math.PI/2;S.add(sea);
+// islands + clouds
+const isl=[];
+for(let i=0;i<34;i++){const r=80+Math.random()*230,h=50+Math.random()*130,a=Math.random()*6.28,d=500+Math.random()*5500,x=Math.cos(a)*d,z=Math.sin(a)*d,g=new THREE.Group();
+ const sa=new THREE.Mesh(new THREE.CylinderGeometry(r*1.05,r*1.2,6,10),M(0xf0d890));sa.position.y=3;
+ const gr=new THREE.Mesh(new THREE.CylinderGeometry(r*.7,r,18,9),M(0x4cae4f));gr.position.y=9;
+ const pk=new THREE.Mesh(new THREE.ConeGeometry(r*.45,h,7),M(0x7a8a6a));pk.position.y=18+h/2-1;
+ g.add(sa,gr,pk);g.position.set(x,0,z);S.add(g);isl.push({x,z,r,h});}
+const hAt=(x,z)=>{let h=0;for(const i of isl){const d=Math.hypot(x-i.x,z-i.z);if(d<i.r)h=Math.max(h,d<i.r*.45?18+i.h*(1-d/(i.r*.45)):18)}return h};
+const cm=M(0xffffff,{fog:true});
+for(let i=0;i<46;i++){const g=new THREE.Group();for(let k=0;k<5;k++){const s=new THREE.Mesh(new THREE.IcosahedronGeometry(1,1),cm);s.scale.set(50+Math.random()*60,22+Math.random()*16,40+Math.random()*40);s.position.set(k*55-110+Math.random()*30,Math.random()*14,Math.random()*40);g.add(s)}
+ g.position.set((Math.random()-.5)*12000,260+Math.random()*700,(Math.random()-.5)*12000);S.add(g)}
+// jet model (nose toward -Z)
+const tri=a=>{const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(a,3));g.computeVertexNormals();return g};
+function jet(c1,c2){const g=new THREE.Group(),m=M(c1),d=M(c2,{side:2});
+ const b=new THREE.Mesh(new THREE.CylinderGeometry(.9,.7,9,8),m);b.rotation.x=Math.PI/2;
+ const n=new THREE.Mesh(new THREE.ConeGeometry(.7,4,8),m);n.rotation.x=-Math.PI/2;n.position.z=-6.5;
+ const cp=new THREE.Mesh(new THREE.SphereGeometry(.7,8,6),M(0x9fd8ff));cp.scale.set(.9,.8,2);cp.position.set(0,.7,-2);
+ g.add(b,n,cp);
+ [[-.6,0,-2.5,-7,0,3.5,-.6,0,3.5],[.6,0,-2.5,.6,0,3.5,7,0,3.5],[-.6,0,-4,-2.8,0,-1.4,-.6,0,-1.4],[.6,0,-4,.6,0,-1.4,2.8,0,-1.4]].forEach(a=>g.add(new THREE.Mesh(tri(a),d)));
+ [-.9,.9].forEach(x=>{const f=new THREE.Mesh(tri([0,.6,2,0,3.6,4.2,0,.6,4.2]),d);f.position.x=x;g.add(f)});
+ const fl=new THREE.Mesh(new THREE.ConeGeometry(.55,3,8),new THREE.MeshBasicMaterial({color:0xffaa33,transparent:true,opacity:.85}));fl.rotation.x=Math.PI/2;fl.position.z=6.3;g.add(fl);g.userData.fl=fl;
+ g.rotation.order='YXZ';S.add(g);return g}
+// state
+const pj=jet(0x8c97a3,0x5d6772);
+let P,E,B,MS,PT,wave,score,play=false,paused=false,lockC=null,lockT=0,hitF=0,sx=0,sy=0,thr=.6,firing=false,kx=0,ky=0,fcd=0,tm=0;
+const fwd=(y,p)=>new THREE.Vector3(-Math.sin(y)*Math.cos(p),Math.sin(p),-Math.cos(y)*Math.cos(p));
+const pf=()=>new THREE.Vector3(0,0,-1).applyQuaternion(P.q),pu=()=>new THREE.Vector3(0,1,0).applyQuaternion(P.q),hd=()=>{const f=pf();return Math.atan2(-f.x,-f.z)};let assist=true;
+const bg=new THREE.BoxGeometry(.3,.3,6),bmP=new THREE.MeshBasicMaterial({color:0xffe27a}),bmE=new THREE.MeshBasicMaterial({color:0xff5a4a});
+const mg=new THREE.CylinderGeometry(.35,.35,4,6);mg.rotateX(Math.PI/2);const mm=new THREE.MeshBasicMaterial({color:0xffffff}),pg=new THREE.IcosahedronGeometry(1,0);
+function puff(p,col,sz,life,v,gr){if(PT.length>320)return;const m=new THREE.Mesh(pg,new THREE.MeshBasicMaterial({color:col,transparent:true,opacity:.9}));m.position.copy(p);m.scale.setScalar(sz);S.add(m);PT.push({m,l:life,L:life,v:v||new THREE.Vector3(),g:gr||0})}
+function boom(p,s){for(let i=0;i<14;i++)puff(p,i%3?0xff9a2e:0x555555,s*(.5+Math.random()),.9+Math.random()*.8,new THREE.Vector3((Math.random()-.5)*60,(Math.random()-.5)*60,(Math.random()-.5)*60),s*1.5)}
+function spawnWave(){const n=2+wave;for(let i=0;i<n;i++){const a=Math.random()*6.28,d=900+Math.random()*500,m=jet(0x7a2f2f,0x3b1a1a);
+ E.push({m,pos:new THREE.Vector3(P.pos.x+Math.cos(a)*d,clamp(P.pos.y+(Math.random()-.5)*300,260,1200),P.pos.z+Math.sin(a)*d),yaw:Math.random()*6.28,pitch:0,roll:0,spd:105+Math.random()*25,hp:80,fT:1+Math.random()*2,n:0,mT:5+Math.random()*6})}
+ $('msg').textContent='ด่าน '+wave;setTimeout(()=>{if($('msg').textContent.startsWith('ด่าน'))$('msg').textContent=''},2500)}
+function reset(){[...E,...B,...MS,...PT].forEach(o=>S.remove(o.m));E=[];B=[];MS=[];PT=[];wave=1;score=0;
+ P={pos:new THREE.Vector3(0,600,0),q:new THREE.Quaternion(),spd:140,hp:100,flares:30,msl:8,flare:0};cam.position.set(0,606,22);cam.up.set(0,1,0);spawnWave()}
+E=[];B=[];MS=[];PT=[];reset();
+function shoot(pos,dir,own,sp){const m=new THREE.Mesh(bg,own?bmP:bmE);m.position.copy(pos);m.lookAt(pos.clone().add(dir));S.add(m);B.push({m,v:dir.clone().multiplyScalar(sp),l:1.4,own})}
+function missile(pos,dir,tgt,own){const m=new THREE.Mesh(mg,mm);m.position.copy(pos);S.add(m);MS.push({m,pos:pos.clone(),d:dir.clone(),tgt,own,l:9,sp:own?330:270,tn:own?1.7:1.0,pt:0})}
+function dmg(n){P.hp-=n;hitF=1;if(P.hp<=0)end('เครื่องถูกยิงตก')}
+function end(t){play=false;boom(P.pos,14);pj.visible=false;show(t,'คะแนน '+score+' · ถึงด่าน '+wave,'เล่นอีกครั้ง',true)}
+function show(t,s,b,r){$('t').textContent=t;$('s').innerHTML=s;$('go').textContent=b;$('go').dataset.r=r?1:'';$('ov').style.display='flex'}
+show('Sky Strike','ลากจอยซ้ายเพื่อบังคับอิสระ ลากขึ้นค้างไว้ = ตีลังกา ลากข้าง = ม้วนตัว บินหงายได้<br>ปุ่มทรงตัวช่วยปรับเครื่องให้ตั้งตรงเมื่อปล่อยจอย<br>ปุ่มขวา: ยิงกระบอกปืน, มิสไซล์ (ต้องล็อกเป้า), ฟลาร์หลอกขีปนาวุธ<br>คีย์บอร์ด: WASD, Space ยิง, M มิสไซล์, F ฟลาร์, Q/E คันเร่ง','เริ่มบิน');
+$('go').onclick=()=>{if($('go').dataset.r){reset();pj.visible=true}$('ov').style.display='none';play=true;paused=false};
+$('pause').onclick=()=>{if(!play)return;paused=true;play=false;show('หยุดชั่วคราว','คะแนน '+score,'บินต่อ')};
+// controls
+const st=$('stick'),kn=$('knob');let sp=null;
+function sMove(e){const r=st.getBoundingClientRect(),dx=e.clientX-(r.left+70),dy=e.clientY-(r.top+70),l=Math.min(Math.hypot(dx,dy),55),a=Math.atan2(dy,dx),x=Math.cos(a)*l,y=Math.sin(a)*l;kn.style.transform=`translate(${x}px,${y}px)`;sx=x/55;sy=-y/55}
+st.onpointerdown=e=>{sp=e.pointerId;st.setPointerCapture(sp);sMove(e)};st.onpointermove=e=>{if(e.pointerId===sp)sMove(e)};
+st.onpointerup=st.onpointercancel=()=>{sp=null;sx=sy=0;kn.style.transform=''};
+const fb=$('fire');fb.onpointerdown=()=>{firing=true;fb.classList.add('on')};fb.onpointerup=fb.onpointerleave=fb.onpointercancel=()=>{firing=false;fb.classList.remove('on')};
+$('msl').onclick=fireMsl;$('flr').onclick=flare;$('lv').onclick=()=>{assist=!assist;$('lv').textContent='ทรงตัว: '+(assist?'เปิด':'ปิด')};
+const gs=$('gas');function gMove(e){const r=gs.getBoundingClientRect();thr=clamp(1-(e.clientY-r.top)/r.height,0,1)}
+gs.onpointerdown=e=>{gs.setPointerCapture(e.pointerId);gMove(e)};gs.onpointermove=e=>{if(e.buttons||e.pressure>0)gMove(e)};
+const K={};addEventListener('keydown',e=>{K[e.code]=1;if(e.code==='KeyM')fireMsl();if(e.code==='KeyF')flare();if(e.code==='Space')e.preventDefault()});addEventListener('keyup',e=>K[e.code]=0);
+function fireMsl(){if(!play||P.msl<=0)return;if(lockC&&lockT>.8&&E.includes(lockC)){P.msl--;$('msl').textContent='มิสไซล์ '+P.msl;missile(P.pos.clone().addScaledVector(pf(),8),pf(),lockC,true)}else{$('msg').textContent='ยังไม่ล็อกเป้า';setTimeout(()=>$('msg').textContent='',900)}}
+function flare(){if(!play||P.flares<=0)return;P.flares--;P.flare=2.5;$('flr').textContent='ฟลาร์ '+P.flares;for(let i=0;i<8;i++)puff(P.pos,0xfff0a0,1.6,2.5,new THREE.Vector3((Math.random()-.5)*30,-12-Math.random()*8,(Math.random()-.5)*30),0)}
+// loop
+function step(dt){
+ sx=clamp(sx+(K.KeyD||K.ArrowRight?1:0)-(K.KeyA||K.ArrowLeft?1:0),-1,1);sy=clamp(sy+(K.KeyW||K.ArrowUp?1:0)-(K.KeyS||K.ArrowDown?1:0),-1,1);
+ if(K.KeyE)thr=Math.min(1,thr+dt*.6);if(K.KeyQ)thr=Math.max(0,thr-dt*.6);
+ P.q.multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(sy*1.7*dt,-sx*.3*dt,-sx*2.8*dt))).normalize();
+ if(assist&&!sx&&!sy){const r=new THREE.Vector3(1,0,0).applyQuaternion(P.q),u=pu();P.q.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,0,1),-Math.atan2(r.y,u.y)*1.5*dt))}
+ const f=pf();
+ 
+ 
+ P.spd=clamp(P.spd+(((70+thr*150)-P.spd)*1.2-f.y*35)*dt,60,260);P.pos.addScaledVector(f,P.spd*dt);
+ if(Math.hypot(P.pos.x,P.pos.z)>6200){P.q.premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0),clamp(wr(Math.atan2(P.pos.x,P.pos.z)-hd()),-dt,dt)))}
+ P.pos.y=Math.min(P.pos.y,2200);P.flare=Math.max(0,P.flare-dt);
+ pj.position.copy(P.pos);pj.quaternion.copy(P.q);pj.userData.fl.scale.set(1,1,.5+thr*1.2);
+ sea.position.set(P.pos.x,0,P.pos.z);
+ if(P.pos.y<5||P.pos.y<hAt(P.pos.x,P.pos.z)+4)return end('ชนพื้น');
+ // lock
+ let best=null,bc=.95;for(const e of E){const d=e.pos.clone().sub(P.pos),l=d.length(),c=d.dot(f)/l;if(c>bc&&l<1800){bc=c;best=e}}
+ if(best&&best===lockC)lockT+=dt;else{lockC=best;lockT=0}
+ // gun
+ fcd-=dt;if((firing||K.Space)&&fcd<=0){fcd=.08;const d=f.clone();d.x+=(Math.random()-.5)*.012;d.y+=(Math.random()-.5)*.012;shoot(P.pos.clone().addScaledVector(f,9),d.normalize(),true,850)}
+ // enemies
+ let warn=false;
+ for(const e of E){const d=P.pos.clone().sub(e.pos),l=d.length();let ty=Math.atan2(-d.x,-d.z),tp=clamp(Math.asin(d.y/l),-.6,.6);
+  if(l<160){ty+=1.6;tp=.3}if(e.pos.y<220)tp=.5;if(e.pos.y>1500)tp=-.3;
+  const dy=wr(ty-e.yaw);e.yaw+=clamp(dy,-.85*dt,.85*dt);e.pitch+=clamp(tp-e.pitch,-.5*dt,.5*dt);e.roll+=(-clamp(dy,-1,1)-e.roll)*Math.min(1,3*dt);
+  const ef=fwd(e.yaw,e.pitch);e.pos.addScaledVector(ef,e.spd*dt);e.m.position.copy(e.pos);e.m.rotation.set(e.pitch,e.yaw,e.roll);
+  e.fT-=dt;if(l<700&&Math.abs(dy)<.12&&e.fT<=0){e.n++;e.fT=e.n%8?.12:2.5;const dd=d.clone().normalize();dd.x+=(Math.random()-.5)*.04;dd.y+=(Math.random()-.5)*.04;shoot(e.pos.clone().addScaledVector(ef,8),dd.normalize(),false,520)}
+  e.mT-=dt;if(l>400&&l<1500&&Math.abs(dy)<.2&&e.mT<=0){e.mT=9+Math.random()*5;missile(e.pos.clone(),ef,P,false)}}
+ // bullets
+ for(let i=B.length-1;i>=0;i--){const b=B[i];b.m.position.addScaledVector(b.v,dt);b.l-=dt;let kill=b.l<=0;const p=b.m.position;
+  if(b.own){for(const e of E)if(p.distanceTo(e.pos)<13){e.hp-=7;kill=true;puff(p,0xffd060,2,.3);break}}else if(p.distanceTo(P.pos)<11){dmg(3);kill=true}
+  if(kill){S.remove(b.m);B.splice(i,1)}}
+ // missiles
+ for(let i=MS.length-1;i>=0;i--){const m=MS[i];m.l-=dt;if(m.tgt===P&&P.flare>0)m.tgt=null;if(m.tgt===P)warn=true;
+  if(m.tgt&&(m.tgt===P||E.includes(m.tgt))){m.d.lerp(m.tgt.pos.clone().sub(m.pos).normalize(),Math.min(1,m.tn*dt)).normalize()}
+  m.pos.addScaledVector(m.d,m.sp*dt);m.m.position.copy(m.pos);m.m.lookAt(m.pos.clone().add(m.d));
+  m.pt-=dt;if(m.pt<=0){m.pt=.03;puff(m.pos,0xeeeeee,1.2,.9,null,2)}
+  let kill=m.l<=0||m.pos.y<2;
+  if(m.tgt===P&&m.pos.distanceTo(P.pos)<14){dmg(35);kill=true;boom(m.pos,6)}
+  else if(m.own&&m.tgt&&m.pos.distanceTo(m.tgt.pos)<16){m.tgt.hp-=60;kill=true;boom(m.pos,6)}
+  if(kill){S.remove(m.m);MS.splice(i,1)}}
+ // deaths
+ for(let i=E.length-1;i>=0;i--)if(E[i].hp<=0){boom(E[i].pos,10);S.remove(E[i].m);E.splice(i,1);score+=100;if(!E.length){wave++;P.hp=Math.min(100,P.hp+25);P.msl=Math.min(8,P.msl+3);$('msl').textContent='มิสไซล์ '+P.msl;setTimeout(()=>{if(play)spawnWave()},2500)}}
+ // msg
+ const mg_=$('msg');if(warn)mg_.textContent='ขีปนาวุธพุ่งเข้าหา! กดฟลาร์';else if(P.pos.y<140&&f.y<.1)mg_.textContent='ดึงขึ้น! ระดับต่ำเกินไป';else if(Math.hypot(P.pos.x,P.pos.z)>6000)mg_.textContent='กลับเข้าพื้นที่ปฏิบัติการ';else if(/ขีป|ดึง|พื้นที่/.test(mg_.textContent))mg_.textContent='';
+}
+function parts(dt){for(let i=PT.length-1;i>=0;i--){const p=PT[i];p.l-=dt;p.m.position.addScaledVector(p.v,dt);p.m.scale.addScalar(p.g*dt);p.m.material.opacity=Math.max(0,p.l/p.L*.9);if(p.l<=0){S.remove(p.m);p.m.material.dispose();PT.splice(i,1)}}}
+const hc=$('hud'),hx=hc.getContext('2d'),rc=$('radar'),rx=rc.getContext('2d');let W=0,H=0,D=1;
+function resize(){D=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;R.setPixelRatio(D);R.setSize(W,H);hc.width=W*D;hc.height=H*D;rc.width=104*D;rc.height=104*D;cam.aspect=W/H;cam.fov=W/H<1?82:65;cam.updateProjectionMatrix()}
+addEventListener('resize',resize);resize();
+const FONT='700 12px "Chakra Petch",system-ui,sans-serif';
+function drawHud(){hx.setTransform(D,0,0,D,0,0);hx.clearRect(0,0,W,H);hx.font=FONT;hx.textAlign='center';
+ const proj=v=>{const p=v.clone().project(cam);return p.z<1?{x:(p.x*.5+.5)*W,y:(-p.y*.5+.5)*H}:null};
+ const f=pf(),a=proj(P.pos.clone().addScaledVector(f,500));
+ if(a){hx.strokeStyle='#7dffd8';hx.lineWidth=1.5;hx.beginPath();hx.arc(a.x,a.y,10,0,6.28);hx.moveTo(a.x-16,a.y);hx.lineTo(a.x-10,a.y);hx.moveTo(a.x+10,a.y);hx.lineTo(a.x+16,a.y);hx.stroke()}
+ for(const e of E){const p=proj(e.pos);if(!p)continue;const l=e.pos.distanceTo(P.pos),lk=e===lockC;const s=lk?16:9;
+  hx.strokeStyle=lk&&lockT>.8?'#ffc66b':'#ff5a4a';hx.fillStyle=hx.strokeStyle;hx.lineWidth=2;hx.beginPath();
+  if(lk){hx.rect(p.x-s,p.y-s,s*2,s*2)}else{hx.moveTo(p.x,p.y-s);hx.lineTo(p.x+s,p.y);hx.lineTo(p.x,p.y+s);hx.lineTo(p.x-s,p.y);hx.closePath()}
+  hx.stroke();hx.fillText((lk?(lockT>.8?'ล็อกเป้าแล้ว ':'กำลังล็อก ')+'':'')+Math.round(l)+' ม.',p.x,p.y+s+14)}
+ for(const m of MS)if(m.tgt===P){const p=proj(m.pos);if(p){hx.strokeStyle='#ffe000';hx.strokeRect(p.x-7,p.y-7,14,14)}}
+ // radar
+ rx.setTransform(D,0,0,D,0,0);rx.clearRect(0,0,104,104);rx.fillStyle='rgba(8,30,42,.6)';rx.beginPath();rx.arc(52,52,51,0,6.28);rx.fill();rx.strokeStyle='#7dffd8';rx.lineWidth=1.5;rx.stroke();
+ rx.globalAlpha=.4;rx.beginPath();rx.arc(52,52,26,0,6.28);rx.moveTo(52,2);rx.lineTo(52,102);rx.moveTo(2,52);rx.lineTo(102,52);rx.stroke();rx.globalAlpha=1;
+ const hy=hd(),fx=-Math.sin(hy),fz=-Math.cos(hy),rr=Math.cos(hy),rz=-Math.sin(hy);
+ const dot=(pos,col,sq)=>{const dx=pos.x-P.pos.x,dz=pos.z-P.pos.z;let x=(dx*rr+dz*rz)/2500*50,y=-(dx*fx+dz*fz)/2500*50;const l=Math.hypot(x,y);if(l>47){x*=47/l;y*=47/l}rx.fillStyle=col;if(sq)rx.fillRect(52+x-2.5,52+y-2.5,5,5);else{rx.beginPath();rx.arc(52+x,52+y,3,0,6.28);rx.fill()}};
+ E.forEach(e=>dot(e.pos,'#ff5a4a'));MS.forEach(m=>{if(m.tgt===P)dot(m.pos,'#ffe000',1)});
+ rx.fillStyle='#3aa0ff';rx.beginPath();rx.moveTo(52,46);rx.lineTo(56,57);rx.lineTo(48,57);rx.fill();
+}
+let last=performance.now();
+function loop(t){requestAnimationFrame(loop);const dt=Math.min(.05,(t-last)/1000);last=t;
+ if(play){step(dt)}parts(dt);
+ const f=pf(),u=pu();if(play||pj.visible){const w=P.pos.clone().addScaledVector(f,-24).addScaledVector(u,6);cam.position.lerp(w,1-Math.exp(-7*dt));cam.position.y=Math.max(cam.position.y,4);cam.up.lerp(u,1-Math.exp(-4*dt)).normalize();cam.lookAt(P.pos.clone().addScaledVector(f,45))}
+ hitF=Math.max(0,hitF-dt*2.5);$('hit').style.opacity=hitF;
+ $('pb').firstChild.style.width=Math.max(0,P.hp)+'%';const th=E.reduce((s,e)=>s+Math.max(0,e.hp),0),tm_=(2+wave)*80;$('eb').firstChild.style.width=Math.min(100,th/tm_*100)+'%';
+ $('gf').style.height=thr*100+'%';$('info').textContent=Math.round(P.spd*4)+' กม./ชม.   ความสูง '+Math.round(P.pos.y)+' ม.   คะแนน '+score;
+ drawHud();R.render(S,cam)}
+requestAnimationFrame(loop);
+</script></body></html>
