@@ -1,0 +1,165 @@
+extends Control
+
+const HC := Color(0.49, 1.0, 0.85)
+const RC := Color(1.0, 0.29, 0.29)
+const BC := Color(0.23, 0.63, 1.0)
+const AC := Color(1.0, 0.78, 0.42)
+const PC := Color(0.03, 0.12, 0.17, 0.6)
+
+var g
+var font: Font
+
+func _ready() -> void:
+    mouse_filter = Control.MOUSE_FILTER_IGNORE
+    var f := SystemFont.new()
+    f.font_names = PackedStringArray(["Noto Sans Thai", "Noto Sans Thai UI", "sans-serif"])
+    font = f
+
+func txt(t: String, p: Vector2, size: int, col: Color) -> void:
+    var w := font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
+    var q := Vector2(p.x - w * 0.5, p.y)
+    draw_string(font, q + Vector2(1, 1), t, HORIZONTAL_ALIGNMENT_LEFT, -1, size, Color(0, 0, 0, 0.7))
+    draw_string(font, q, t, HORIZONTAL_ALIGNMENT_LEFT, -1, size, col)
+
+func btn(c: Vector2, r: float, col: Color, on: bool) -> void:
+    draw_circle(c, r, Color(col, 0.35) if on else PC)
+    draw_arc(c, r, 0.0, TAU, 40, col, 2.0)
+
+func rdot(pos: Vector3, c: Vector2, R: float, col: Color, sq: bool, s: float) -> void:
+    var pp: Vector3 = g.pj.global_position
+    var hy: float = g.hd()
+    var dx := pos.x - pp.x
+    var dz := pos.z - pp.z
+    var x := (dx * cos(hy) + dz * -sin(hy)) / 3500.0 * R
+    var y := -(dx * -sin(hy) + dz * -cos(hy)) / 3500.0 * R
+    var v := Vector2(x, y)
+    if v.length() > R * 0.94:
+        v = v.normalized() * R * 0.94
+    if sq:
+        draw_rect(Rect2(c + v - Vector2(3, 3) * s, Vector2(6, 6) * s), col)
+    else:
+        draw_circle(c + v, 3.5 * s, col)
+
+func _draw() -> void:
+    if g == null or font == null:
+        return
+    var s: float = g.s
+    var sz: Vector2 = g.sz
+    var cam: Camera3D = g.cam
+    var cx := sz.x * 0.5
+    if g.hit_f > 0.0:
+        draw_rect(Rect2(Vector2.ZERO, sz), Color(1, 0, 0, g.hit_f * 0.3))
+    # enemy markers
+    for e in g.enemies:
+        var wp: Vector3 = e.n.position
+        if cam.is_position_behind(wp):
+            continue
+        var sp := cam.unproject_position(wp)
+        var lk: bool = (e == g.lock_c)
+        var locked: bool = lk and g.lock_t > 0.8
+        var col := AC if locked else RC
+        var r := (16.0 if lk else 9.0) * s
+        if lk:
+            draw_rect(Rect2(sp - Vector2(r, r), Vector2(r, r) * 2.0), col, false, 2.0 * s)
+        else:
+            draw_polyline(PackedVector2Array([sp + Vector2(0, -r), sp + Vector2(r, 0), sp + Vector2(0, r), sp + Vector2(-r, 0), sp + Vector2(0, -r)]), col, 2.0 * s)
+        var label := "%d ม." % int(wp.distance_to(g.pj.global_position))
+        if lk:
+            label = ("ล็อกเป้าแล้ว " if locked else "กำลังล็อก ") + label
+        txt(label, sp + Vector2(0, r + 14.0 * s), int(12.0 * s), col)
+    for m in g.missiles:
+        if m.tgt == g.pj:
+            var mp := m.n.global_position
+            if not cam.is_position_behind(mp):
+                var q := cam.unproject_position(mp)
+                draw_rect(Rect2(q - Vector2(7, 7) * s, Vector2(14, 14) * s), Color(1, 0.88, 0), false, 2.0 * s)
+    var ap: Vector3 = g.pj.global_position + g.fwd_p() * 500.0
+    if g.pj.visible and not cam.is_position_behind(ap):
+        var rp := cam.unproject_position(ap)
+        draw_arc(rp, 10.0 * s, 0.0, TAU, 24, HC, 1.5 * s)
+        draw_line(rp + Vector2(-16, 0) * s, rp + Vector2(-10, 0) * s, HC, 1.5 * s)
+        draw_line(rp + Vector2(10, 0) * s, rp + Vector2(16, 0) * s, HC, 1.5 * s)
+    # health bars (blue = you, red = enemy team)
+    var bw := minf(sz.x * 0.26, 260.0 * s)
+    var bh := 12.0 * s
+    var by := 14.0 * s
+    var lr := Rect2(cx - bw - 4.0 * s, by, bw, bh)
+    var rr := Rect2(cx + 4.0 * s, by, bw, bh)
+    draw_rect(lr, PC)
+    draw_rect(rr, PC)
+    draw_rect(Rect2(lr.position, Vector2(bw * clampf(g.hp / 100.0, 0.0, 1.0), bh)), BC)
+    var ef := clampf(g.enemy_total() / g.max_e, 0.0, 1.0)
+    draw_rect(Rect2(Vector2(rr.position.x + bw * (1.0 - ef), by), Vector2(bw * ef, bh)), RC)
+    draw_rect(lr, Color.WHITE, false, 1.5 * s)
+    draw_rect(rr, Color.WHITE, false, 1.5 * s)
+    if g.msg != "":
+        txt(g.msg, Vector2(cx, 56.0 * s), int(17.0 * s), RC if g.msg_t < 0.3 else AC)
+    txt("%d กม./ชม.   ความสูง %d ม.   คะแนน %d" % [int(g.spd * 4.0), int(g.pj.global_position.y), g.score], Vector2(cx, sz.y - 22.0 * s), int(14.0 * s), AC)
+    # pause + radar
+    var pc := Vector2(40, 40) * s
+    draw_circle(pc, 30.0 * s, PC)
+    draw_arc(pc, 30.0 * s, 0.0, TAU, 32, HC, 2.0)
+    draw_rect(Rect2(pc + Vector2(-8, -10) * s, Vector2(5, 20) * s), HC)
+    draw_rect(Rect2(pc + Vector2(3, -10) * s, Vector2(5, 20) * s), HC)
+    var rc := Vector2(92.0 * s, 150.0 * s)
+    var R := 64.0 * s
+    draw_circle(rc, R, PC)
+    draw_arc(rc, R, 0.0, TAU, 48, HC, 2.0)
+    draw_arc(rc, R * 0.5, 0.0, TAU, 32, Color(HC, 0.4), 1.0)
+    draw_line(rc + Vector2(0, -R), rc + Vector2(0, R), Color(HC, 0.4), 1.0)
+    draw_line(rc + Vector2(-R, 0), rc + Vector2(R, 0), Color(HC, 0.4), 1.0)
+    for e in g.enemies:
+        rdot(e.n.position, rc, R, RC, false, s)
+    for m in g.missiles:
+        if m.tgt == g.pj:
+            rdot(m.n.global_position, rc, R, Color(1, 0.88, 0), true, s)
+    draw_colored_polygon(PackedVector2Array([rc + Vector2(0, -6) * s, rc + Vector2(4, 5) * s, rc + Vector2(-4, 5) * s]), BC)
+    # controls
+    var sc: Vector2 = g.stick_c()
+    draw_circle(sc, 80.0 * s, Color(HC, 0.08))
+    draw_arc(sc, 80.0 * s, 0.0, TAU, 48, HC, 2.0)
+    draw_circle(sc + g.stick_v * 80.0 * s, 30.0 * s, Color(HC, 0.35))
+    draw_arc(sc + g.stick_v * 80.0 * s, 30.0 * s, 0.0, TAU, 32, HC, 2.0)
+    var bf: Vector2 = g.btn_fire()
+    btn(bf, 66.0 * s, AC, g.firing)
+    txt("ยิง", bf + Vector2(0, 8.0 * s), int(22.0 * s), AC)
+    var bm: Vector2 = g.btn_msl()
+    btn(bm, 44.0 * s, HC, false)
+    txt("มิสไซล์", bm + Vector2(0, -2.0 * s), int(12.0 * s), HC)
+    txt(str(g.msl), bm + Vector2(0, 18.0 * s), int(16.0 * s), HC)
+    var bl: Vector2 = g.btn_flr()
+    btn(bl, 44.0 * s, HC, g.flare_t > 0.0)
+    txt("ฟลาร์", bl + Vector2(0, -2.0 * s), int(12.0 * s), HC)
+    txt(str(g.flares), bl + Vector2(0, 18.0 * s), int(16.0 * s), HC)
+    var ba: Vector2 = g.btn_ast()
+    btn(ba, 34.0 * s, HC if g.assist else Color(0.6, 0.6, 0.6), g.assist)
+    txt("ทรงตัว", ba + Vector2(0, 5.0 * s), int(11.0 * s), HC if g.assist else Color(0.7, 0.7, 0.7))
+    var gr: Rect2 = g.gas_rect()
+    draw_rect(gr, PC)
+    var gh := gr.size.y * g.thr
+    draw_rect(Rect2(gr.position.x, gr.end.y - gh, gr.size.x, gh), Color(0.55, 0.8, 0.3))
+    draw_rect(gr, HC, false, 2.0)
+    txt("คันเร่ง", Vector2(gr.position.x + gr.size.x * 0.5, gr.position.y - 8.0 * s), int(11.0 * s), HC)
+    # overlay (menu / pause / game over)
+    if g.state != 1:
+        draw_rect(Rect2(Vector2.ZERO, sz), Color(0.02, 0.09, 0.16, 0.8))
+        var title: String = "Sky Strike" if g.state == 0 else g.go_title
+        txt(title, Vector2(cx, sz.y * 0.28), int(52.0 * s), Color.WHITE)
+        var lines: Array = []
+        if g.state == 0:
+            lines = [
+                "จอยซ้าย: ลากขึ้น = เชิดหัวขึ้น (ค้างไว้ = ตีลังกา) ลากข้าง = ม้วนตัว",
+                "ลากนิ้วบนพื้นที่ว่าง = หมุนมุมกล้อง ขอบฟ้าไม่หมุนตามเครื่อง",
+                "ปุ่มขวา: ยิง, มิสไซล์ (ต้องล็อกเป้า), ฟลาร์หลอกขีปนาวุธ, ทรงตัว",
+                "แถบขวาสุด: คันเร่ง",
+            ]
+        else:
+            lines = [g.go_sub]
+        for i in lines.size():
+            txt(lines[i], Vector2(cx, sz.y * 0.42 + i * 28.0 * s), int(16.0 * s), Color(0.75, 0.93, 0.88))
+        var tip := "แตะหน้าจอเพื่อเริ่มบิน"
+        if g.state == 2:
+            tip = "แตะหน้าจอเพื่อบินต่อ"
+        elif g.state == 3:
+            tip = "แตะหน้าจอเพื่อเล่นอีกครั้ง"
+        txt(tip, Vector2(cx, sz.y * 0.84), int(22.0 * s), AC)
