@@ -6,6 +6,8 @@ config/name="Sky Strike"
 run/main_scene="res://main.tscn"
 config/features=PackedStringArray("4.3", "GL Compatibility")
 config/icon="res://icon.svg"
+boot_splash/show_image=false
+boot_splash/bg_color=Color(0.039, 0.173, 0.302, 1)
 
 [display]
 

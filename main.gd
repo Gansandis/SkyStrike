@@ -90,6 +90,12 @@ var t_gas := -1
 var t_fire := -1
 var t_cam := -1
 var stick_v := Vector2.ZERO
+var yaw := 0.0
+var pit := 0.0
+var rol := 0.0
+var mv := 0
+var mv_a := 0.0
+var mv_s := 1.0
 
 # ---------- helpers ----------
 func mat(c: Color, unshaded := false) -> StandardMaterial3D:
@@ -205,6 +211,10 @@ func btn_flr() -> Vector2:
     return sz - Vector2(275, 165) * s
 func btn_ast() -> Vector2:
     return sz - Vector2(150, 215) * s
+func btn_lp() -> Vector2:
+    return sz - Vector2(395, 60) * s
+func btn_rl() -> Vector2:
+    return sz - Vector2(395, 165) * s
 func gas_rect() -> Rect2:
     return Rect2(sz.x - 56.0 * s, sz.y - 250.0 * s, 40.0 * s, 210.0 * s)
 
@@ -277,10 +287,7 @@ func _ready() -> void:
     cam.make_current()
     var cl := CanvasLayer.new()
     add_child(cl)
-    hud = Control.new()
-    hud.set_script(preload("res://hud.gd"))
-    hud.set_anchors_preset(Control.PRESET_FULL_RECT)
-    hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    hud = (preload("res://hud.tscn").instantiate()) as Control
     hud.set("g", self)
     cl.add_child(hud)
     reset()
@@ -307,6 +314,11 @@ func reset() -> void:
     thr = 0.6
     flare_t = 0.0
     next_t = -1.0
+    yaw = 0.0
+    pit = 0.0
+    rol = 0.0
+    mv = 0
+    mv_a = 0.0
     pj.transform = Transform3D(Basis.IDENTITY, Vector3(0, 600, 0))
     pj.visible = true
     ch = 0.0
@@ -433,6 +445,23 @@ func do_flare() -> void:
     for i in 8:
         puff(pj.global_position, Color(1, 0.94, 0.63), 1.6, 2.5, Vector3(randf_range(-15, 15), -12.0 - randf() * 8.0, randf_range(-15, 15)), 0.0)
 
+func do_loop() -> void:
+    if state != PLAY or mv != 0:
+        return
+    if pj.global_position.y < 260.0:
+        show_msg("สูงไม่พอสำหรับตีลังกา", 1.0)
+        return
+    mv = 1
+    mv_a = 0.0
+    mv_s = 1.0
+
+func do_roll() -> void:
+    if state != PLAY or mv != 0:
+        return
+    mv = 2
+    mv_a = 0.0
+    mv_s = -1.0 if sx >= 0.0 else 1.0
+
 func dmg(n: float) -> void:
     hp -= n
     hit_f = 1.0
@@ -462,13 +491,13 @@ func _process(dt: float) -> void:
     msg_t -= dt
     if msg_t <= 0.0:
         msg = ""
+    hud.position = Vector2.ZERO
+    hud.size = sz
     hud.queue_redraw()
 
 func update_cam(dt: float) -> void:
-    var f := fwd_p()
-    if Vector2(f.x, f.z).length() > 0.35:
-        ch += clampf(wrapf(atan2(-f.x, -f.z) - ch, -PI, PI), -3.0 * dt, 3.0 * dt)
-    ce += (clampf(asin(clampf(f.y, -1.0, 1.0)) * 0.5, -0.4, 0.5) - ce) * minf(1.0, 3.0 * dt)
+    ch += wrapf(yaw - ch, -PI, PI) * minf(1.0, 6.0 * dt)
+    ce += (clampf(pit * 0.5, -0.4, 0.5) - ce) * minf(1.0, 3.0 * dt)
     if t_cam == -1:
         lk_t -= dt
         if lk_t <= 0.0:
@@ -499,20 +528,35 @@ func step(dt: float) -> void:
         thr = minf(1.0, thr + dt * 0.6)
     if Input.is_key_pressed(KEY_Q):
         thr = maxf(0.0, thr - dt * 0.6)
-    # free 6-DOF flight: stick = pitch / roll
-    pj.rotate_object_local(Vector3.RIGHT, iy * 1.7 * dt)
-    pj.rotate_object_local(Vector3.UP, -ix * 0.3 * dt)
-    pj.rotate_object_local(Vector3.BACK, -ix * 2.8 * dt)
-    if assist and absf(ix) < 0.01 and absf(iy) < 0.01:
-        var bs := pj.transform.basis
-        pj.rotate_object_local(Vector3.BACK, -atan2(bs.x.y, bs.y.y) * 1.5 * dt)
-    pj.transform = pj.transform.orthonormalized()
+    # screen-relative steering: left = turn left, up = climb (no corkscrew)
+    if absf(ix) < 0.08:
+        ix = 0.0
+    if absf(iy) < 0.08:
+        iy = 0.0
+    yaw += -ix * 1.1 * dt
+    pit = clampf(pit + iy * 0.95 * dt, -1.3, 1.3)
+    if assist and iy == 0.0:
+        pit -= pit * 0.6 * dt
+    rol += (ix * -0.9 - rol) * minf(1.0, 4.0 * dt)
+    var ex := Basis.IDENTITY
+    if mv != 0:
+        var rate := 2.1 if mv == 1 else 7.0
+        mv_a += mv_s * rate * dt
+        if absf(mv_a) >= TAU:
+            mv = 0
+            mv_a = 0.0
+        elif mv == 1:
+            ex = Basis(Vector3.RIGHT, mv_a)
+        else:
+            ex = Basis(Vector3.BACK, mv_a)
+    var keep := pj.global_position
+    pj.transform = Transform3D(Basis.from_euler(Vector3(pit, yaw, rol), EULER_ORDER_YXZ) * ex, keep)
     var f := fwd_p()
     spd = clampf(spd + (((70.0 + thr * 150.0) - spd) * 1.2 - f.y * 35.0) * dt, 60.0, 260.0)
     pj.global_position += f * spd * dt
     var pp := pj.global_position
     if Vector2(pp.x, pp.z).length() > 6200.0:
-        pj.global_rotate(Vector3.UP, clampf(wrapf(atan2(pp.x, pp.z) - hd(), -PI, PI), -dt, dt))
+        yaw += clampf(wrapf(atan2(pp.x, pp.z) - yaw, -PI, PI), -dt, dt)
     if pp.y > 2200.0:
         pj.global_position.y = 2200.0
     flare_t = maxf(0.0, flare_t - dt)
@@ -713,6 +757,10 @@ func touch_down(i: int, p: Vector2) -> void:
         do_flare()
     elif (p - btn_ast()).length() < 40.0 * s:
         assist = not assist
+    elif (p - btn_lp()).length() < 46.0 * s:
+        do_loop()
+    elif (p - btn_rl()).length() < 46.0 * s:
+        do_roll()
     elif gas_rect().grow(18.0 * s).has_point(p):
         t_gas = i
         set_gas(p)
@@ -764,5 +812,9 @@ func _input(ev: InputEvent) -> void:
             do_msl()
         elif ev.keycode == KEY_F:
             do_flare()
+        elif ev.keycode == KEY_L:
+            do_loop()
+        elif ev.keycode == KEY_R:
+            do_roll()
         elif ev.keycode == KEY_P:
             pause_game()

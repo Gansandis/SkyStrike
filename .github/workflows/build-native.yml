@@ -42,6 +42,10 @@ jobs:
           export/android/debug_keystore_pass = "android"
           EOT
           done
+      - name: Download Thai font (optional)
+        run: |
+          mkdir -p fonts
+          curl -fsSL -o fonts/NotoSansThai.ttf "https://raw.githubusercontent.com/google/fonts/main/ofl/notosansthai/NotoSansThai%5Bwdth%2Cwght%5D.ttf" || rm -f fonts/NotoSansThai.ttf
       - name: Import and export APK
         run: |
           godot --headless --import || true

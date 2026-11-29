@@ -11,9 +11,14 @@ var font: Font
 
 func _ready() -> void:
     mouse_filter = Control.MOUSE_FILTER_IGNORE
-    var f := SystemFont.new()
-    f.font_names = PackedStringArray(["Noto Sans Thai", "Noto Sans Thai UI", "sans-serif"])
-    font = f
+    if ResourceLoader.exists("res://fonts/NotoSansThai.ttf"):
+        font = load("res://fonts/NotoSansThai.ttf")
+    else:
+        var f := SystemFont.new()
+        f.font_names = PackedStringArray(["Noto Sans Thai", "Noto Sans Thai UI", "sans-serif"])
+        font = f
+    if font == null:
+        font = ThemeDB.fallback_font
 
 func txt(t: String, p: Vector2, size: int, col: Color) -> void:
     var w := font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
@@ -40,16 +45,8 @@ func rdot(pos: Vector3, c: Vector2, R: float, col: Color, sq: bool, s: float) ->
     else:
         draw_circle(c + v, 3.5 * s, col)
 
-func _draw() -> void:
-    if g == null or font == null:
-        return
-    var s: float = g.s
-    var sz: Vector2 = g.sz
+func draw_markers(s: float) -> void:
     var cam: Camera3D = g.cam
-    var cx := sz.x * 0.5
-    if g.hit_f > 0.0:
-        draw_rect(Rect2(Vector2.ZERO, sz), Color(1, 0, 0, g.hit_f * 0.3))
-    # enemy markers
     for e in g.enemies:
         var wp: Vector3 = e.n.position
         if cam.is_position_behind(wp):
@@ -69,7 +66,7 @@ func _draw() -> void:
         txt(label, sp + Vector2(0, r + 14.0 * s), int(12.0 * s), col)
     for m in g.missiles:
         if m.tgt == g.pj:
-            var mp := m.n.global_position
+            var mp: Vector3 = m.n.global_position
             if not cam.is_position_behind(mp):
                 var q := cam.unproject_position(mp)
                 draw_rect(Rect2(q - Vector2(7, 7) * s, Vector2(14, 14) * s), Color(1, 0.88, 0), false, 2.0 * s)
@@ -79,6 +76,15 @@ func _draw() -> void:
         draw_arc(rp, 10.0 * s, 0.0, TAU, 24, HC, 1.5 * s)
         draw_line(rp + Vector2(-16, 0) * s, rp + Vector2(-10, 0) * s, HC, 1.5 * s)
         draw_line(rp + Vector2(10, 0) * s, rp + Vector2(16, 0) * s, HC, 1.5 * s)
+
+func _draw() -> void:
+    if g == null or font == null:
+        return
+    var s: float = g.s
+    var sz: Vector2 = g.sz
+    var cx := sz.x * 0.5
+    if g.hit_f > 0.0:
+        draw_rect(Rect2(Vector2.ZERO, sz), Color(1, 0, 0, g.hit_f * 0.3))
     # health bars (blue = you, red = enemy team)
     var bw := minf(sz.x * 0.26, 260.0 * s)
     var bh := 12.0 * s
@@ -134,13 +140,19 @@ func _draw() -> void:
     var ba: Vector2 = g.btn_ast()
     btn(ba, 34.0 * s, HC if g.assist else Color(0.6, 0.6, 0.6), g.assist)
     txt("ทรงตัว", ba + Vector2(0, 5.0 * s), int(11.0 * s), HC if g.assist else Color(0.7, 0.7, 0.7))
+    var bp: Vector2 = g.btn_lp()
+    btn(bp, 40.0 * s, AC, g.mv == 1)
+    txt("ลูป", bp + Vector2(0, 7.0 * s), int(18.0 * s), AC)
+    var br: Vector2 = g.btn_rl()
+    btn(br, 40.0 * s, AC, g.mv == 2)
+    txt("ม้วน", br + Vector2(0, 7.0 * s), int(18.0 * s), AC)
     var gr: Rect2 = g.gas_rect()
     draw_rect(gr, PC)
     var gh := gr.size.y * g.thr
     draw_rect(Rect2(gr.position.x, gr.end.y - gh, gr.size.x, gh), Color(0.55, 0.8, 0.3))
     draw_rect(gr, HC, false, 2.0)
     txt("คันเร่ง", Vector2(gr.position.x + gr.size.x * 0.5, gr.position.y - 8.0 * s), int(11.0 * s), HC)
-    # overlay (menu / pause / game over)
+    # overlay (menu / pause / game over), otherwise target markers
     if g.state != 1:
         draw_rect(Rect2(Vector2.ZERO, sz), Color(0.02, 0.09, 0.16, 0.8))
         var title: String = "Sky Strike" if g.state == 0 else g.go_title
@@ -148,9 +160,10 @@ func _draw() -> void:
         var lines: Array = []
         if g.state == 0:
             lines = [
-                "จอยซ้าย: ลากขึ้น = เชิดหัวขึ้น (ค้างไว้ = ตีลังกา) ลากข้าง = ม้วนตัว",
-                "ลากนิ้วบนพื้นที่ว่าง = หมุนมุมกล้อง ขอบฟ้าไม่หมุนตามเครื่อง",
-                "ปุ่มขวา: ยิง, มิสไซล์ (ต้องล็อกเป้า), ฟลาร์หลอกขีปนาวุธ, ทรงตัว",
+                "จอยซ้าย: ซ้าย/ขวา = เลี้ยว  ขึ้น/ลง = เงยหัว/ก้มหัว (ตามหน้าจอ)",
+                "ปุ่ม ลูป / ม้วน = ตีลังกาอัตโนมัติ",
+                "ลากนิ้วบนพื้นที่ว่าง = หมุนมุมกล้อง",
+                "ปุ่มขวา: ยิง, มิสไซล์ (ต้องล็อกเป้า), ฟลาร์, ทรงตัว",
                 "แถบขวาสุด: คันเร่ง",
             ]
         else:
@@ -163,3 +176,5 @@ func _draw() -> void:
         elif g.state == 3:
             tip = "แตะหน้าจอเพื่อเล่นอีกครั้ง"
         txt(tip, Vector2(cx, sz.y * 0.84), int(22.0 * s), AC)
+    else:
+        draw_markers(s)
