@@ -536,6 +536,7 @@ func step(dt: float) -> void:
     var f0 := fwd_p()
     var bs := pj.global_transform.basis
     var th := atan2(-bs.x.y, bs.y.y)
+    var g_load := 0.0
     if braking:
         pj.rotate_object_local(Vector3.RIGHT, iy * 3.4 * dt)
         pj.global_rotate(f0, ix * 4.6 * dt)
@@ -544,6 +545,10 @@ func step(dt: float) -> void:
         pj.rotate_object_local(Vector3.RIGHT, iy * 2.8 * auth * dt)
         if spd < 70.0 and f0.y > 0.1:
             pj.rotate_object_local(Vector3.RIGHT, -(70.0 - spd) / 70.0 * 1.2 * dt)
+        g_load = absf(iy) + minf(1.0, absf(sin(th)))
+        if assist and ix == 0.0 and iy == 0.0:
+            var up_s := 1.0 if bs.y.y >= 0.0 else -1.0
+            pj.rotate_object_local(Vector3.RIGHT, -clampf(f0.y * 1.6, -1.2, 1.2) * up_s * dt)
         if absf(f0.y) < 0.95:
             var roll_rate := 0.0
             if ix != 0.0:
@@ -569,7 +574,7 @@ func step(dt: float) -> void:
     var tgt_spd := 70.0 + thr * 150.0
     if braking:
         tgt_spd = 68.0
-    spd = clampf(spd + ((tgt_spd - spd) * (1.6 if braking else 1.2) - vel_dir.y * 35.0) * dt, 60.0, 260.0)
+    spd = clampf(spd + ((tgt_spd - spd) * (1.6 if braking else 1.2) - vel_dir.y * 35.0 - g_load * 22.0) * dt, 60.0, 260.0)
     pj.global_position += vel_dir * spd * dt
     var pp := pj.global_position
     if Vector2(pp.x, pp.z).length() > 6200.0:
