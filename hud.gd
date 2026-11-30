@@ -60,7 +60,7 @@ func draw_markers(s: float) -> void:
             draw_rect(Rect2(sp - Vector2(r, r), Vector2(r, r) * 2.0), col, false, 2.0 * s)
         else:
             draw_polyline(PackedVector2Array([sp + Vector2(0, -r), sp + Vector2(r, 0), sp + Vector2(0, r), sp + Vector2(-r, 0), sp + Vector2(0, -r)]), col, 2.0 * s)
-        var label := "%d ม." % int(wp.distance_to(g.pj.global_position))
+        var label: String = "%d ม." % int(wp.distance_to(g.pj.global_position))
         if lk:
             label = ("ล็อกเป้าแล้ว " if locked else "กำลังล็อก ") + label
         txt(label, sp + Vector2(0, r + 14.0 * s), int(12.0 * s), col)
@@ -94,7 +94,7 @@ func _draw() -> void:
     draw_rect(lr, PC)
     draw_rect(rr, PC)
     draw_rect(Rect2(lr.position, Vector2(bw * clampf(g.hp / 100.0, 0.0, 1.0), bh)), BC)
-    var ef := clampf(g.enemy_total() / g.max_e, 0.0, 1.0)
+    var ef: float = clampf(g.enemy_total() / g.max_e, 0.0, 1.0)
     draw_rect(Rect2(Vector2(rr.position.x + bw * (1.0 - ef), by), Vector2(bw * ef, bh)), RC)
     draw_rect(lr, Color.WHITE, false, 1.5 * s)
     draw_rect(rr, Color.WHITE, false, 1.5 * s)
@@ -140,15 +140,12 @@ func _draw() -> void:
     var ba: Vector2 = g.btn_ast()
     btn(ba, 34.0 * s, HC if g.assist else Color(0.6, 0.6, 0.6), g.assist)
     txt("ทรงตัว", ba + Vector2(0, 5.0 * s), int(11.0 * s), HC if g.assist else Color(0.7, 0.7, 0.7))
-    var bp: Vector2 = g.btn_lp()
-    btn(bp, 40.0 * s, AC, g.mv == 1)
-    txt("ลูป", bp + Vector2(0, 7.0 * s), int(18.0 * s), AC)
     var br: Vector2 = g.btn_rl()
-    btn(br, 40.0 * s, AC, g.mv == 2)
+    btn(br, 44.0 * s, AC, g.roll_t > 0.0)
     txt("ม้วน", br + Vector2(0, 7.0 * s), int(18.0 * s), AC)
     var gr: Rect2 = g.gas_rect()
     draw_rect(gr, PC)
-    var gh := gr.size.y * g.thr
+    var gh: float = gr.size.y * g.thr
     draw_rect(Rect2(gr.position.x, gr.end.y - gh, gr.size.x, gh), Color(0.55, 0.8, 0.3))
     draw_rect(gr, HC, false, 2.0)
     txt("คันเร่ง", Vector2(gr.position.x + gr.size.x * 0.5, gr.position.y - 8.0 * s), int(11.0 * s), HC)
@@ -160,8 +157,9 @@ func _draw() -> void:
         var lines: Array = []
         if g.state == 0:
             lines = [
-                "จอยซ้าย: ซ้าย/ขวา = เลี้ยว  ขึ้น/ลง = เงยหัว/ก้มหัว (ตามหน้าจอ)",
-                "ปุ่ม ลูป / ม้วน = ตีลังกาอัตโนมัติ",
+                "จอยซ้าย: ดันไปทางไหน หัวเครื่องไปทางนั้นบนหน้าจอ (ซ้าย/ขวา/ขึ้น/ลง)",
+                "ดันขึ้นค้างไว้ = ตีลังกา บินหงายได้ ปล่อยจอย = เครื่องกลับมาตั้งตรง",
+                "ปุ่ม ม้วน = ม้วนตัว 1 รอบ",
                 "ลากนิ้วบนพื้นที่ว่าง = หมุนมุมกล้อง",
                 "ปุ่มขวา: ยิง, มิสไซล์ (ต้องล็อกเป้า), ฟลาร์, ทรงตัว",
                 "แถบขวาสุด: คันเร่ง",
