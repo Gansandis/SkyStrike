@@ -77,12 +77,51 @@ func draw_markers(s: float) -> void:
         draw_line(rp + Vector2(-16, 0) * s, rp + Vector2(-10, 0) * s, HC, 1.5 * s)
         draw_line(rp + Vector2(10, 0) * s, rp + Vector2(16, 0) * s, HC, 1.5 * s)
 
+func txtl(t: String, p: Vector2, size: int, col: Color) -> void:
+    draw_string(font, p + Vector2(2, 2), t, HORIZONTAL_ALIGNMENT_LEFT, -1, size, Color(0, 0, 0, 0.6))
+    draw_string(font, p, t, HORIZONTAL_ALIGNMENT_LEFT, -1, size, col)
+
+func draw_btn(r: Rect2, label: String, primary: bool, s: float) -> void:
+    var col := AC if primary else HC
+    draw_rect(r, Color(col, 0.24 if primary else 0.12))
+    draw_rect(r, col, false, 2.0)
+    draw_rect(Rect2(r.position, Vector2(6.0 * s, r.size.y)), col)
+    txt(label, r.position + Vector2(r.size.x * 0.5, r.size.y * 0.5 + 7.0 * s), int(20.0 * s), col)
+
+func draw_menu(s: float, sz: Vector2) -> void:
+    draw_rect(Rect2(0, 0, sz.x * 0.5, sz.y), Color(0.02, 0.09, 0.16, 0.5))
+    draw_rect(Rect2(sz.x * 0.5, 0, sz.x * 0.06, sz.y), Color(0.02, 0.09, 0.16, 0.2))
+    var x := sz.x * 0.07
+    txtl("SKY", Vector2(x, sz.y * 0.17), int(60.0 * s), Color.WHITE)
+    txtl("STRIKE", Vector2(x, sz.y * 0.17 + 60.0 * s), int(60.0 * s), AC)
+    txtl("เกมไล่ล่าเครื่องบินรบ", Vector2(x, sz.y * 0.17 + 92.0 * s), int(17.0 * s), Color(0.75, 0.93, 0.88))
+    if g.menu_page == 0:
+        txtl("คะแนนสูงสุด %d" % g.best, Vector2(x, sz.y * 0.9), int(16.0 * s), AC)
+    else:
+        draw_rect(Rect2(sz.x * 0.05, sz.y * 0.3, sz.x * 0.9, sz.y * 0.5), Color(0.02, 0.09, 0.16, 0.78))
+        var lines: Array = [
+            "จอยซ้าย: ซ้าย/ขวา = เอียงปีกเข้าโค้ง  ขึ้น/ลง = เงย/ก้มหัว  ปล่อยจอย = เครื่องกลับมาบินตรงเอง",
+            "ดึงเงยค้างไว้ = ตีลังกาวงกลม  เลี้ยวแรง/เงยแรง = ความเร็วลดลงเล็กน้อย",
+            "แอร์เบรค (กดค้าง) = เครื่องลอยต่อไปตามทางเดิม แล้วใช้จอยหมุนตัวเครื่องเองได้อิสระ",
+            "ยิง = กระบอกปืน  มิสไซล์ = ต้องล็อกเป้าก่อน (กรอบส้ม)  ฟลาร์ = หลอกขีปนาวุธที่พุ่งเข้าหา",
+            "ทรงตัว = เปิด/ปิดการกลับมาตรงอัตโนมัติ  แถบขวาสุด = คันเร่ง",
+            "เก็บศัตรูให้หมดเพื่อขึ้นด่านถัดไป ระวังอย่าชนผิวน้ำหรือเกาะ",
+        ]
+        for i in lines.size():
+            txtl(lines[i], Vector2(sz.x * 0.08, sz.y * 0.37 + i * 28.0 * s), int(16.0 * s), Color(0.85, 0.97, 0.92))
+    for b in g.menu_btns():
+        var pr: bool = (b[2] == 1 or b[2] == 5 or b[2] == 7)
+        draw_btn(b[0], b[1], pr, s)
+
 func _draw() -> void:
     if g == null or font == null:
         return
     var s: float = g.s
     var sz: Vector2 = g.sz
     var cx := sz.x * 0.5
+    if g.state == 0:
+        draw_menu(s, sz)
+        return
     if g.hit_f > 0.0:
         draw_rect(Rect2(Vector2.ZERO, sz), Color(1, 0, 0, g.hit_f * 0.3))
     # health bars (blue = you, red = enemy team)
@@ -150,32 +189,18 @@ func _draw() -> void:
     draw_rect(Rect2(gr.position.x, gr.end.y - gh, gr.size.x, gh), Color(0.55, 0.8, 0.3))
     draw_rect(gr, HC, false, 2.0)
     txt("คันเร่ง", Vector2(gr.position.x + gr.size.x * 0.5, gr.position.y - 8.0 * s), int(11.0 * s), HC)
-    # overlay (menu / pause / game over), otherwise target markers
+    # pause / game over panel, otherwise target markers
     if g.state != 1:
-        draw_rect(Rect2(Vector2.ZERO, sz), Color(0.02, 0.09, 0.16, 0.8))
-        var title: String = "Sky Strike" if g.state == 0 else g.go_title
-        txt(title, Vector2(cx, sz.y * 0.28), int(52.0 * s), Color.WHITE)
-        var lines: Array = []
-        if g.state == 0:
-            lines = [
-                "จอยซ้าย: ซ้าย/ขวา = เอียงปีกเข้าโค้ง (เครื่องเลี้ยวตามการเอียง)",
-                "ขึ้น/ลง = เงย/ก้มหัว ค้างไว้ = ตีลังกา ปล่อยจอย = เครื่องตั้งตรงเอง",
-                "แอร์เบรค (กดค้าง) = เครื่องลอยต่อไปตามทางเดิม แล้วใช้จอยหมุนตัวเครื่องเองได้อิสระ",
-                "ในโหมดแอร์เบรค: ขึ้น/ลง = เงย/ก้มหัว (โคบรา ตีลังกา)  ซ้าย/ขวา = ม้วนหมุน",
-                "ปล่อยปุ่มแอร์เบรค = กลับมาบินปกติ",
-                "ปล่อยจอย = เครื่องกลับมาบินตรงเอง  เลี้ยวแรง/เงยแรง = ความเร็วลดลงเล็กน้อย",
-                "ปุ่มขวา: ยิง, มิสไซล์ (ต้องล็อกเป้า), ฟลาร์, ทรงตัว",
-                "แถบขวาสุด: คันเร่ง",
-            ]
+        draw_rect(Rect2(Vector2.ZERO, sz), Color(0.02, 0.09, 0.16, 0.78))
+        var title: String = g.go_title
+        txt(title, Vector2(cx, sz.y * 0.26), int(48.0 * s), Color.WHITE)
+        txt(g.go_sub, Vector2(cx, sz.y * 0.36), int(20.0 * s), Color(0.75, 0.93, 0.88))
+        if g.state == 3 and g.new_best:
+            txt("สถิติใหม่!", Vector2(cx, sz.y * 0.44), int(22.0 * s), AC)
         else:
-            lines = [g.go_sub]
-        for i in lines.size():
-            txt(lines[i], Vector2(cx, sz.y * 0.42 + i * 28.0 * s), int(16.0 * s), Color(0.75, 0.93, 0.88))
-        var tip := "แตะหน้าจอเพื่อเริ่มบิน"
-        if g.state == 2:
-            tip = "แตะหน้าจอเพื่อบินต่อ"
-        elif g.state == 3:
-            tip = "แตะหน้าจอเพื่อเล่นอีกครั้ง"
-        txt(tip, Vector2(cx, sz.y * 0.84), int(22.0 * s), AC)
+            txt("คะแนนสูงสุด %d" % g.best, Vector2(cx, sz.y * 0.44), int(18.0 * s), AC)
+        for b in g.menu_btns():
+            var pr: bool = (b[2] == 5 or b[2] == 7)
+            draw_btn(b[0], b[1], pr, s)
     else:
         draw_markers(s)

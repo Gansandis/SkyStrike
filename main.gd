@@ -96,6 +96,12 @@ var back_t := 0.0
 var braking := false
 var t_brake := -1
 var pab: Node3D
+const DIFF_NAMES: Array = ["ง่าย", "ปกติ", "ยาก"]
+var menu_page := 0
+var menu_t := 0.0
+var diff := 1
+var best := 0
+var new_best := false
 var ab_amt := 0.0
 
 # ---------- helpers ----------
@@ -226,6 +232,7 @@ func gas_rect() -> Rect2:
 # ---------- setup ----------
 func _ready() -> void:
     randomize()
+    load_prefs()
     var env := Environment.new()
     env.background_mode = Environment.BG_COLOR
     env.background_color = Color(0.49, 0.78, 0.96)
@@ -338,7 +345,7 @@ func reset() -> void:
     spawn_wave()
 
 func spawn_wave() -> void:
-    var n := 2 + wave
+    var n := 1 + wave + diff
     var h0 := hd()
     var a0 := atan2(-cos(h0), -sin(h0))
     var base := pj.global_position
@@ -362,6 +369,7 @@ func spawn_wave() -> void:
             e.hp = 55.0
         e.n.position = Vector3(base.x + cos(a) * d, clampf(base.y + randf_range(-150.0, 150.0), 260.0, 1200.0), base.z + sin(a) * d)
         e.yaw = atan2(cos(a), sin(a)) + randf_range(-0.3, 0.3)
+        e.hp *= [0.75, 1.0, 1.3][diff]
         e.ft = randf_range(1.0, 3.0)
         e.mt = randf_range(5.0, 11.0)
         add_child(e.n)
@@ -463,6 +471,10 @@ func end_game(t: String) -> void:
     boom(pj.global_position, 14.0)
     pj.visible = false
     go_title = t
+    new_best = score > best
+    if new_best:
+        best = score
+        save_prefs()
     go_sub = "คะแนน %d ถึงด่าน %d" % [score, wave]
     release_all()
 
@@ -477,7 +489,9 @@ func _process(dt: float) -> void:
     ab_amt = move_toward(ab_amt, 1.0 if braking else 0.0, dt * 4.0)
     pab.rotation_degrees.x = -50.0 * ab_amt
     sea.position = Vector3(pj.position.x, 0, pj.position.z)
-    if pj.visible:
+    if state == MENU:
+        update_menu_cam(dt)
+    elif pj.visible:
         update_cam(dt)
     hit_f = maxf(0.0, hit_f - dt * 2.5)
     msg_t -= dt
@@ -486,6 +500,17 @@ func _process(dt: float) -> void:
     hud.position = Vector2.ZERO
     hud.size = sz
     hud.queue_redraw()
+
+func update_menu_cam(dt: float) -> void:
+    # title screen: the camera slowly orbits the jet, which sits on the right
+    menu_t += dt
+    var a := menu_t * 0.22 + 0.6
+    var c := pj.global_position
+    pj.rotation = Vector3(0.0, 0.0, sin(menu_t * 0.6) * 0.15)
+    cam.global_position = c + Vector3(cos(a) * 34.0, 6.0 + sin(menu_t * 0.5) * 2.0, sin(a) * 34.0)
+    cam.look_at(c, Vector3.UP)
+    var rt := cam.global_transform.basis.x
+    cam.look_at(c - rt * 9.0 + Vector3(0, 1, 0), Vector3.UP)
 
 func update_cam(dt: float) -> void:
     # stable chase camera: the horizon never rolls, the distance never changes
@@ -658,7 +683,7 @@ func step(dt: float) -> void:
                     puff(bp, Color(1, 0.82, 0.38), 2.0, 0.3, Vector3.ZERO, 0.0)
                     break
         elif bp.distance_to(pp) < 11.0:
-            dmg(3.0)
+            dmg([2.0, 3.0, 4.5][diff])
             kill = true
         if kill:
             b.n.queue_free()
@@ -740,12 +765,66 @@ func release_all() -> void:
     stick_v = Vector2.ZERO
 
 func tap_overlay() -> void:
-    if state == MENU or state == PAUSED:
+    if state == MENU or state == OVER:
+        start_game()
+    elif state == PAUSED:
         state = PLAY
-    elif state == OVER:
+        release_all()
+
+func start_game() -> void:
+    reset()
+    state = PLAY
+
+func load_prefs() -> void:
+    var cf := ConfigFile.new()
+    if cf.load("user://sky_strike.cfg") == OK:
+        best = int(cf.get_value("s", "best", 0))
+        diff = clampi(int(cf.get_value("s", "diff", 1)), 0, 2)
+
+func save_prefs() -> void:
+    var cf := ConfigFile.new()
+    cf.set_value("s", "best", best)
+    cf.set_value("s", "diff", diff)
+    cf.save("user://sky_strike.cfg")
+
+# menu / pause / game-over buttons: [rect, label, action]
+func menu_btns() -> Array:
+    var out: Array = []
+    var w := 300.0 * s
+    var h := 54.0 * s
+    var gap := 14.0 * s
+    if state == MENU and menu_page == 0:
+        var x := sz.x * 0.07
+        var y0 := sz.y * 0.42
+        out.append([Rect2(x, y0, w, h), "เริ่มเกม", 1])
+        out.append([Rect2(x, y0 + (h + gap), w, h), "ความยาก: " + str(DIFF_NAMES[diff]), 2])
+        out.append([Rect2(x, y0 + (h + gap) * 2.0, w, h), "วิธีเล่น", 3])
+    elif state == MENU:
+        out.append([Rect2(sz.x * 0.5 - w * 0.5, sz.y * 0.84, w, h), "กลับ", 4])
+    else:
+        var x2 := sz.x * 0.5 - w * 0.5
+        var y1 := sz.y * 0.56
+        out.append([Rect2(x2, y1, w, h), "บินต่อ" if state == PAUSED else "เล่นอีกครั้ง", 5 if state == PAUSED else 7])
+        out.append([Rect2(x2, y1 + h + gap, w, h), "กลับเมนูหลัก", 6])
+    return out
+
+func menu_act(a: int) -> void:
+    if a == 1 or a == 7:
+        start_game()
+    elif a == 2:
+        diff = (diff + 1) % 3
+        save_prefs()
+    elif a == 3:
+        menu_page = 1
+    elif a == 4:
+        menu_page = 0
+    elif a == 5:
+        state = PLAY
+        release_all()
+    elif a == 6:
         reset()
-        state = PLAY
-    release_all()
+        state = MENU
+        menu_page = 0
 
 func pause_game() -> void:
     if state != PLAY:
@@ -769,7 +848,10 @@ func set_gas(p: Vector2) -> void:
 
 func touch_down(i: int, p: Vector2) -> void:
     if state != PLAY:
-        tap_overlay()
+        for b in menu_btns():
+            if b[0].has_point(p):
+                menu_act(b[2])
+                break
         return
     if (p - Vector2(40, 40) * s).length() < 36.0 * s:
         pause_game()
