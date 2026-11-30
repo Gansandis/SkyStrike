@@ -147,6 +147,18 @@ func _draw() -> void:
     var br: Vector2 = g.btn_rl()
     btn(br, 44.0 * s, AC, g.roll_t > 0.0)
     txt("ม้วน", br + Vector2(0, 7.0 * s), int(18.0 * s), AC)
+    var bk: Vector2 = g.btn_brk()
+    btn(bk, 44.0 * s, RC, g.braking)
+    txt("เบรค", bk + Vector2(0, 6.0 * s), int(17.0 * s), RC)
+    var t1: Vector2 = g.btn_cob()
+    btn(t1, 40.0 * s, AC, g.mn == 2)
+    txt("โคบรา", t1 + Vector2(0, 6.0 * s), int(15.0 * s), AC)
+    var t2: Vector2 = g.btn_spn()
+    btn(t2, 40.0 * s, AC, g.mn == 3)
+    txt("หมุน", t2 + Vector2(0, 6.0 * s), int(17.0 * s), AC)
+    var t3: Vector2 = g.btn_klb()
+    btn(t3, 40.0 * s, AC, g.mn == 4)
+    txt("ลังกา", t3 + Vector2(0, 6.0 * s), int(16.0 * s), AC)
     var gr: Rect2 = g.gas_rect()
     draw_rect(gr, PC)
     var gh: float = gr.size.y * g.thr
@@ -164,6 +176,8 @@ func _draw() -> void:
                 "จอยซ้าย: ซ้าย/ขวา = เอียงปีกเข้าโค้ง (เครื่องเลี้ยวตามการเอียง)",
                 "ขึ้น/ลง = เงย/ก้มหัว ค้างไว้ = ตีลังกา ปล่อยจอย = เครื่องตั้งตรงเอง",
                 "ปุ่ม ม้วน = ม้วนตัว 1 รอบ   ปุ่ม กล้อง = สลับกล้องนิ่ง/ตามเครื่อง",
+                "เบรค (กดค้าง) = แอร์เบรค ช้าลงและเลี้ยวแคบ",
+                "ท่าพิเศษ: โคบรา / หมุน (สปินแบน) / ลังกา (ต้องสูงเกิน 300 ม.)",
                 "ลากนิ้วบนพื้นที่ว่าง = หมุนมุมกล้อง",
                 "ปุ่มขวา: ยิง, มิสไซล์ (ต้องล็อกเป้า), ฟลาร์, ทรงตัว",
                 "แถบขวาสุด: คันเร่ง",
