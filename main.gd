@@ -93,6 +93,7 @@ var stick_v := Vector2.ZERO
 var cam_dir := Vector3(0, 0, -1)
 var roll_t := 0.0
 var roll_s := 1.0
+var cam_follow := false
 
 # ---------- helpers ----------
 func mat(c: Color, unshaded := false) -> StandardMaterial3D:
@@ -208,6 +209,8 @@ func btn_flr() -> Vector2:
     return sz - Vector2(275, 165) * s
 func btn_ast() -> Vector2:
     return sz - Vector2(150, 215) * s
+func btn_cam() -> Vector2:
+    return sz - Vector2(275, 255) * s
 func btn_rl() -> Vector2:
     return sz - Vector2(395, 110) * s
 func gas_rect() -> Rect2:
@@ -478,12 +481,14 @@ func _process(dt: float) -> void:
 
 func cam_axes() -> Array:
     var upv := Vector3.UP.lerp(pj.global_transform.basis.y, clampf((absf(cam_dir.y) - 0.6) / 0.35, 0.0, 1.0)).normalized()
+    if cam_follow:
+        upv = pj.global_transform.basis.y
     var right := cam_dir.cross(upv).normalized()
     var up_c := right.cross(cam_dir).normalized()
     return [right, up_c]
 
 func update_cam(dt: float) -> void:
-    cam_dir = cam_dir.slerp(fwd_p(), minf(1.0, 4.0 * dt)).normalized()
+    cam_dir = cam_dir.slerp(fwd_p(), minf(1.0, (8.0 if cam_follow else 4.0) * dt)).normalized()
     if t_cam == -1:
         lk_t -= dt
         if lk_t <= 0.0:
@@ -517,32 +522,37 @@ func step(dt: float) -> void:
         thr = minf(1.0, thr + dt * 0.6)
     if Input.is_key_pressed(KEY_Q):
         thr = maxf(0.0, thr - dt * 0.6)
-    # free flight, screen-relative: the stick pushes the nose toward that
-    # direction ON THE SCREEN (left = left, up = up), in any attitude
+    # fighter-jet flight model
+    #   stick left/right = bank to an angle; the banked plane turns by itself
+    #   stick up/down    = elevator, pitch about the plane's own wing axis
+    #   hold the pull over the top = loop; release = the plane levels out
     if absf(ix) < 0.08:
         ix = 0.0
     if absf(iy) < 0.08:
         iy = 0.0
     var f0 := fwd_p()
-    var ax := cam_axes()
-    var cr: Vector3 = ax[0]
-    var cu: Vector3 = ax[1]
-    var vs := cr * ix + cu * iy
-    var mag := minf(1.0, vs.length())
-    var axis := f0.cross(vs)
-    if mag > 0.0 and axis.length() > 0.0001:
-        pj.global_rotate(axis.normalized(), mag * 1.8 * dt)
+    var bs := pj.global_transform.basis
+    var th := atan2(-bs.x.y, bs.y.y)
+    var auth := clampf(0.55 + (spd - 60.0) / 200.0, 0.55, 1.0)
+    pj.rotate_object_local(Vector3.RIGHT, iy * 1.5 * auth * dt)
+    if spd < 80.0 and f0.y > 0.1:
+        pj.rotate_object_local(Vector3.RIGHT, -(80.0 - spd) / 80.0 * 1.4 * dt)
     if roll_t > 0.0:
         roll_t -= dt
         pj.global_rotate(f0, roll_s * 7.0 * dt)
-    elif absf(f0.y) < 0.9:
-        # wings lean into the turn; with no input the plane levels out
-        var bs := pj.global_transform.basis
-        var th := atan2(-bs.x.y, bs.y.y)
-        var active := mag > 0.1
-        var target := clampf(vs.dot(bs.x) * 0.9, -0.9, 0.9) if active else 0.0
-        if (assist and not active) or (active and absf(th) < 1.75):
-            pj.global_rotate(f0, clampf(wrapf(target - th, -PI, PI) * 3.0, -3.5, 3.5) * dt)
+    elif absf(f0.y) < 0.95:
+        var roll_rate := 0.0
+        if ix != 0.0:
+            if absf(th) < 1.8:
+                roll_rate = clampf((ix * 1.25 - th) * 4.0, -3.2, 3.2)
+            else:
+                roll_rate = ix * 2.5
+        elif assist:
+            roll_rate = clampf(wrapf(0.0 - th, -PI, PI) * 2.5, -2.5, 2.5)
+        pj.global_rotate(f0, roll_rate * dt)
+        if absf(th) < 1.4:
+            pj.global_rotate(Vector3.UP, -clampf(0.6 * tan(th), -1.8, 1.8) * auth * dt)
+            pj.rotate_object_local(Vector3.RIGHT, -absf(sin(th)) * 0.25 * dt)
     pj.transform = pj.transform.orthonormalized()
     var f := fwd_p()
     spd = clampf(spd + (((70.0 + thr * 150.0) - spd) * 1.2 - f.y * 35.0) * dt, 60.0, 260.0)
@@ -690,6 +700,8 @@ func step(dt: float) -> void:
     # warnings
     if warn:
         show_msg("ขีปนาวุธพุ่งเข้าหา! กดฟลาร์", 0.2)
+    elif spd < 80.0 and f.y > 0.15:
+        show_msg("ความเร็วต่ำ! ลดมุมเงย", 0.2)
     elif pp.y < 140.0 and f.y < 0.1:
         show_msg("ดึงขึ้น! ระดับต่ำเกินไป", 0.2)
     elif Vector2(pp.x, pp.z).length() > 6000.0:
@@ -752,6 +764,8 @@ func touch_down(i: int, p: Vector2) -> void:
         assist = not assist
     elif (p - btn_rl()).length() < 50.0 * s:
         do_roll()
+    elif (p - btn_cam()).length() < 40.0 * s:
+        cam_follow = not cam_follow
     elif gas_rect().grow(18.0 * s).has_point(p):
         t_gas = i
         set_gas(p)
