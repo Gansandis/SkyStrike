@@ -28,7 +28,7 @@ jobs:
           mv tpl/templates/* ~/.local/share/godot/export_templates/${GODOT_VERSION}.stable/
       - name: Configure Android export
         run: |
-          keytool -keyalg RSA -genkeypair -alias androiddebugkey -keypass android -keystore $HOME/debug.keystore -storepass android -dname "CN=Android Debug,O=Android,C=US" -validity 9999 -deststoretype pkcs12
+          cp "$GITHUB_WORKSPACE/debug.keystore" "$HOME/debug.keystore"
           mkdir -p ~/.config/godot
           for F in editor_settings-4.tres editor_settings-4.3.tres; do
           cat > ~/.config/godot/$F <<EOT
