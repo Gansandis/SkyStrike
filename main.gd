@@ -91,14 +91,8 @@ var t_fire := -1
 var t_cam := -1
 var stick_v := Vector2.ZERO
 var cam_dir := Vector3(0, 0, -1)
-var roll_t := 0.0
-var roll_s := 1.0
-var cam_follow := false
-var mn := 0
-var mn_t := 0.0
-var mn_s := 1.0
-var mn_dir := Vector3(0, 0, -1)
-var mn_b := Basis.IDENTITY
+var vel_dir := Vector3(0, 0, -1)
+var back_t := 0.0
 var braking := false
 var t_brake := -1
 var pab: Node3D
@@ -224,17 +218,7 @@ func btn_flr() -> Vector2:
     return sz - Vector2(275, 165) * s
 func btn_ast() -> Vector2:
     return sz - Vector2(150, 215) * s
-func btn_cam() -> Vector2:
-    return sz - Vector2(275, 255) * s
 func btn_brk() -> Vector2:
-    return sz - Vector2(395, 205) * s
-func btn_cob() -> Vector2:
-    return sz - Vector2(515, 60) * s
-func btn_spn() -> Vector2:
-    return sz - Vector2(515, 150) * s
-func btn_klb() -> Vector2:
-    return sz - Vector2(515, 240) * s
-func btn_rl() -> Vector2:
     return sz - Vector2(395, 110) * s
 func gas_rect() -> Rect2:
     return Rect2(sz.x - 56.0 * s, sz.y - 250.0 * s, 40.0 * s, 210.0 * s)
@@ -304,7 +288,7 @@ func _ready() -> void:
     pab = pj.get_meta("ab")
     cam = Camera3D.new()
     cam.far = 9000.0
-    cam.fov = 70.0
+    cam.fov = 62.0
     add_child(cam)
     cam.make_current()
     var cl := CanvasLayer.new()
@@ -336,12 +320,12 @@ func reset() -> void:
     thr = 0.6
     flare_t = 0.0
     next_t = -1.0
-    roll_t = 0.0
-    mn = 0
     braking = false
     t_brake = -1
     ab_amt = 0.0
     cam_dir = Vector3(0, 0, -1)
+    vel_dir = Vector3(0, 0, -1)
+    back_t = 0.0
     pj.transform = Transform3D(Basis.IDENTITY, Vector3(0, 600, 0))
     pj.visible = true
     ch = 0.0
@@ -468,43 +452,6 @@ func do_flare() -> void:
     for i in 8:
         puff(pj.global_position, Color(1, 0.94, 0.63), 1.6, 2.5, Vector3(randf_range(-15, 15), -12.0 - randf() * 8.0, randf_range(-15, 15)), 0.0)
 
-func do_roll() -> void:
-    if state != PLAY or roll_t > 0.0:
-        return
-    roll_t = 0.9
-    roll_s = 1.0 if sx >= 0.0 else -1.0
-
-func do_trick(kind: int) -> void:
-    if state != PLAY or mn != 0 or roll_t > 0.0:
-        return
-    if pj.global_position.y < 300.0:
-        show_msg("สูงไม่พอสำหรับท่าพิเศษ", 1.0)
-        return
-    mn = kind
-    mn_t = 0.0
-    mn_s = -1.0 if sx >= 0.0 else 1.0
-    mn_dir = fwd_p()
-    mn_b = pj.global_transform.basis
-
-func tick_trick(dt: float) -> void:
-    mn_t += dt
-    var dur := 2.0 if mn == 2 else (1.6 if mn == 3 else 1.8)
-    var u := clampf(mn_t / dur, 0.0, 1.0)
-    var sm := u * u * (3.0 - 2.0 * u)
-    var ex := Basis.IDENTITY
-    if mn == 2:
-        ex = Basis(Vector3.RIGHT, deg_to_rad(115.0) * pow(maxf(0.0, sin(u * PI)), 0.6))
-    elif mn == 3:
-        ex = Basis(Vector3.UP, mn_s * TAU * 2.0 * sm)
-    else:
-        ex = Basis(Vector3.RIGHT, TAU * sm)
-    pj.transform = Transform3D((mn_b * ex).orthonormalized(), pj.global_position)
-    if mn != 2:
-        pj.global_position.y -= 5.0 * dt
-    if u >= 1.0:
-        mn = 0
-        mn_t = 0.0
-
 func dmg(n: float) -> void:
     hp -= n
     hit_f = 1.0
@@ -540,32 +487,24 @@ func _process(dt: float) -> void:
     hud.size = sz
     hud.queue_redraw()
 
-func cam_axes() -> Array:
-    var upv := Vector3.UP.lerp(pj.global_transform.basis.y, clampf((absf(cam_dir.y) - 0.6) / 0.35, 0.0, 1.0)).normalized()
-    if cam_follow and mn == 0:
-        upv = pj.global_transform.basis.y
-    var right := cam_dir.cross(upv).normalized()
-    var up_c := right.cross(cam_dir).normalized()
-    return [right, up_c]
-
 func update_cam(dt: float) -> void:
-    var tdir := fwd_p() if mn == 0 else mn_dir
-    cam_dir = cam_dir.slerp(tdir, minf(1.0, (8.0 if cam_follow else 4.0) * dt)).normalized()
-    if t_cam == -1:
-        lk_t -= dt
-        if lk_t <= 0.0:
-            var kk := 1.0 - exp(-2.5 * dt)
-            lk_y -= lk_y * kk
-            lk_p -= lk_p * kk
-    var ax := cam_axes()
-    var right: Vector3 = ax[0]
-    var up_c: Vector3 = ax[1]
-    var cd := cam_dir.rotated(up_c, lk_y).rotated(right, lk_p)
-    var w := pj.global_position - cd * 26.0 + up_c * 5.0
-    cam.global_position = cam.global_position.lerp(w, 1.0 - exp(-9.0 * dt))
+    # stable chase camera: the horizon never rolls, the distance never changes
+    # (no zoom), only the viewing direction is smoothed and it follows the PATH
+    var hv := Vector2(vel_dir.x, vel_dir.z)
+    if hv.length() > 0.35:
+        var dif := wrapf(atan2(-vel_dir.x, -vel_dir.z) - ch, -PI, PI)
+        if absf(dif) > 1.9:
+            back_t += dt
+        else:
+            back_t = 0.0
+        if absf(dif) <= 1.9 or back_t > 2.5:
+            ch += clampf(dif * 3.0 * dt, -2.2 * dt, 2.2 * dt)
+    ce += (clampf(asin(clampf(vel_dir.y, -1.0, 1.0)) * 0.5, -0.45, 0.6) - ce) * minf(1.0, 2.5 * dt)
+    var cd := fwd(ch, ce)
+    cam.global_position = pj.global_position - cd * 28.0 + Vector3(0, 5, 0)
     if cam.global_position.y < 4.0:
         cam.global_position.y = 4.0
-    cam.look_at(pj.global_position, up_c)
+    cam.look_at(pj.global_position, Vector3.UP)
 
 func step(dt: float) -> void:
     var ix := sx
@@ -585,28 +524,25 @@ func step(dt: float) -> void:
         thr = minf(1.0, thr + dt * 0.6)
     if Input.is_key_pressed(KEY_Q):
         thr = maxf(0.0, thr - dt * 0.6)
-    if mn == 0:
-        # fighter-jet flight model
-        #   stick left/right = bank to an angle; the banked plane turns by itself
-        #   stick up/down    = elevator, pitch about the plane's own wing axis
-        #   hold the pull over the top = loop; release = the plane levels out
-        if absf(ix) < 0.08:
-            ix = 0.0
-        if absf(iy) < 0.08:
-            iy = 0.0
-        var f0 := fwd_p()
-        var bs := pj.global_transform.basis
-        var th := atan2(-bs.x.y, bs.y.y)
+    # fighter-jet flight model
+    #   normal:        left/right = bank (a banked plane turns), up/down = elevator
+    #   air brake held: the flight path stays put and the stick spins the plane freely
+    if absf(ix) < 0.08:
+        ix = 0.0
+    if absf(iy) < 0.08:
+        iy = 0.0
+    var f0 := fwd_p()
+    var bs := pj.global_transform.basis
+    var th := atan2(-bs.x.y, bs.y.y)
+    if braking:
+        pj.rotate_object_local(Vector3.RIGHT, iy * 2.6 * dt)
+        pj.global_rotate(f0, ix * 3.6 * dt)
+    else:
         var auth := clampf(0.55 + (spd - 60.0) / 200.0, 0.55, 1.0)
-        if braking:
-            auth = 1.2
         pj.rotate_object_local(Vector3.RIGHT, iy * 1.5 * auth * dt)
         if spd < 80.0 and f0.y > 0.1:
             pj.rotate_object_local(Vector3.RIGHT, -(80.0 - spd) / 80.0 * 1.4 * dt)
-        if roll_t > 0.0:
-            roll_t -= dt
-            pj.global_rotate(f0, roll_s * 7.0 * dt)
-        elif absf(f0.y) < 0.95:
+        if absf(f0.y) < 0.95:
             var roll_rate := 0.0
             if ix != 0.0:
                 if absf(th) < 1.8:
@@ -619,18 +555,20 @@ func step(dt: float) -> void:
             if absf(th) < 1.4:
                 pj.global_rotate(Vector3.UP, -clampf(0.6 * tan(th), -1.8, 1.8) * auth * dt)
                 pj.rotate_object_local(Vector3.RIGHT, -absf(sin(th)) * 0.25 * dt)
-        pj.transform = pj.transform.orthonormalized()
-    else:
-        tick_trick(dt)
+    pj.transform = pj.transform.orthonormalized()
     var f := fwd_p()
+    # the flight path follows the nose; with the air brake it hardly does
+    var follow := 0.35 if braking else 4.0
+    if vel_dir.dot(f) > -0.98:
+        vel_dir = vel_dir.slerp(f, minf(1.0, follow * dt)).normalized()
+    if braking:
+        vel_dir.y -= 0.2 * dt
+        vel_dir = vel_dir.normalized()
     var tgt_spd := 70.0 + thr * 150.0
-    if braking and mn == 0:
-        tgt_spd = minf(tgt_spd, 85.0)
-    if mn == 0:
-        spd = clampf(spd + ((tgt_spd - spd) * (1.6 if braking else 1.2) - f.y * 35.0) * dt, 60.0, 260.0)
-    else:
-        spd = maxf(72.0, spd - 55.0 * dt)
-    pj.global_position += (f if mn == 0 else mn_dir) * spd * dt
+    if braking:
+        tgt_spd = 68.0
+    spd = clampf(spd + ((tgt_spd - spd) * (1.6 if braking else 1.2) - vel_dir.y * 35.0) * dt, 60.0, 260.0)
+    pj.global_position += vel_dir * spd * dt
     var pp := pj.global_position
     if Vector2(pp.x, pp.z).length() > 6200.0:
         pj.global_rotate(Vector3.UP, clampf(wrapf(atan2(pp.x, pp.z) - hd(), -PI, PI), -dt, dt))
@@ -838,37 +776,20 @@ func touch_down(i: int, p: Vector2) -> void:
         do_flare()
     elif (p - btn_ast()).length() < 40.0 * s:
         assist = not assist
-    elif (p - btn_rl()).length() < 50.0 * s:
-        do_roll()
-    elif (p - btn_cam()).length() < 40.0 * s:
-        cam_follow = not cam_follow
-    elif (p - btn_brk()).length() < 50.0 * s:
+    elif (p - btn_brk()).length() < 62.0 * s:
         t_brake = i
-    elif (p - btn_cob()).length() < 46.0 * s:
-        do_trick(2)
-    elif (p - btn_spn()).length() < 46.0 * s:
-        do_trick(3)
-    elif (p - btn_klb()).length() < 46.0 * s:
-        do_trick(4)
     elif gas_rect().grow(18.0 * s).has_point(p):
         t_gas = i
         set_gas(p)
     elif p.x < sz.x * 0.4 and p.y > sz.y * 0.3 and t_stick == -1:
         t_stick = i
         set_stick(p)
-    elif t_cam == -1:
-        t_cam = i
-        lk_t = 1.2
 
 func touch_move(i: int, p: Vector2, rel: Vector2) -> void:
     if i == t_stick:
         set_stick(p)
     elif i == t_gas:
         set_gas(p)
-    elif i == t_cam:
-        lk_y -= rel.x / s * 0.007
-        lk_p = clampf(lk_p - rel.y / s * 0.006, -1.1, 1.1)
-        lk_t = 1.2
 
 func touch_up(i: int) -> void:
     if i == t_stick:
@@ -883,9 +804,6 @@ func touch_up(i: int) -> void:
         firing = false
     elif i == t_brake:
         t_brake = -1
-    elif i == t_cam:
-        t_cam = -1
-        lk_y = wrapf(lk_y, -PI, PI)
 
 func _input(ev: InputEvent) -> void:
     if ev is InputEventScreenTouch:
@@ -903,13 +821,5 @@ func _input(ev: InputEvent) -> void:
             do_msl()
         elif ev.keycode == KEY_F:
             do_flare()
-        elif ev.keycode == KEY_R:
-            do_roll()
-        elif ev.keycode == KEY_C:
-            do_trick(2)
-        elif ev.keycode == KEY_V:
-            do_trick(3)
-        elif ev.keycode == KEY_X:
-            do_trick(4)
         elif ev.keycode == KEY_P:
             pause_game()
