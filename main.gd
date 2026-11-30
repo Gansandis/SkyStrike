@@ -498,7 +498,7 @@ func update_cam(dt: float) -> void:
         else:
             back_t = 0.0
         if absf(dif) <= 1.9 or back_t > 2.5:
-            ch += clampf(dif * 3.0 * dt, -2.2 * dt, 2.2 * dt)
+            ch += clampf(dif * 3.5 * dt, -3.0 * dt, 3.0 * dt)
     ce += (clampf(asin(clampf(vel_dir.y, -1.0, 1.0)) * 0.5, -0.45, 0.6) - ce) * minf(1.0, 2.5 * dt)
     var cd := fwd(ch, ce)
     cam.global_position = pj.global_position - cd * 28.0 + Vector3(0, 5, 0)
@@ -531,34 +531,36 @@ func step(dt: float) -> void:
         ix = 0.0
     if absf(iy) < 0.08:
         iy = 0.0
+    ix = clampf(ix * 1.3, -1.0, 1.0)
+    iy = clampf(iy * 1.3, -1.0, 1.0)
     var f0 := fwd_p()
     var bs := pj.global_transform.basis
     var th := atan2(-bs.x.y, bs.y.y)
     if braking:
-        pj.rotate_object_local(Vector3.RIGHT, iy * 2.6 * dt)
-        pj.global_rotate(f0, ix * 3.6 * dt)
+        pj.rotate_object_local(Vector3.RIGHT, iy * 3.4 * dt)
+        pj.global_rotate(f0, ix * 4.6 * dt)
     else:
-        var auth := clampf(0.55 + (spd - 60.0) / 200.0, 0.55, 1.0)
-        pj.rotate_object_local(Vector3.RIGHT, iy * 1.5 * auth * dt)
-        if spd < 80.0 and f0.y > 0.1:
-            pj.rotate_object_local(Vector3.RIGHT, -(80.0 - spd) / 80.0 * 1.4 * dt)
+        var auth := clampf(0.8 + (spd - 60.0) / 400.0, 0.8, 1.0)
+        pj.rotate_object_local(Vector3.RIGHT, iy * 2.8 * auth * dt)
+        if spd < 70.0 and f0.y > 0.1:
+            pj.rotate_object_local(Vector3.RIGHT, -(70.0 - spd) / 70.0 * 1.2 * dt)
         if absf(f0.y) < 0.95:
             var roll_rate := 0.0
             if ix != 0.0:
                 if absf(th) < 1.8:
-                    roll_rate = clampf((ix * 1.25 - th) * 4.0, -3.2, 3.2)
+                    roll_rate = clampf((ix * 1.3 - th) * 7.0, -5.0, 5.0)
                 else:
-                    roll_rate = ix * 2.5
+                    roll_rate = ix * 4.0
             elif assist:
-                roll_rate = clampf(wrapf(0.0 - th, -PI, PI) * 2.5, -2.5, 2.5)
+                roll_rate = clampf(wrapf(0.0 - th, -PI, PI) * 3.0, -3.0, 3.0)
             pj.global_rotate(f0, roll_rate * dt)
             if absf(th) < 1.4:
-                pj.global_rotate(Vector3.UP, -clampf(0.6 * tan(th), -1.8, 1.8) * auth * dt)
-                pj.rotate_object_local(Vector3.RIGHT, -absf(sin(th)) * 0.25 * dt)
+                pj.global_rotate(Vector3.UP, -clampf(0.9 * tan(th), -2.6, 2.6) * auth * dt)
+                pj.rotate_object_local(Vector3.RIGHT, -absf(sin(th)) * 0.1 * dt)
     pj.transform = pj.transform.orthonormalized()
     var f := fwd_p()
     # the flight path follows the nose; with the air brake it hardly does
-    var follow := 0.35 if braking else 4.0
+    var follow := 0.35 if braking else 9.0
     if vel_dir.dot(f) > -0.98:
         vel_dir = vel_dir.slerp(f, minf(1.0, follow * dt)).normalized()
     if braking:
@@ -712,7 +714,7 @@ func step(dt: float) -> void:
     # warnings
     if warn:
         show_msg("ขีปนาวุธพุ่งเข้าหา! กดฟลาร์", 0.2)
-    elif spd < 80.0 and f.y > 0.15:
+    elif spd < 70.0 and f.y > 0.15:
         show_msg("ความเร็วต่ำ! ลดมุมเงย", 0.2)
     elif pp.y < 140.0 and f.y < 0.1:
         show_msg("ดึงขึ้น! ระดับต่ำเกินไป", 0.2)
