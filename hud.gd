@@ -47,14 +47,30 @@ func rdot(pos: Vector3, c: Vector2, R: float, col: Color, sq: bool, s: float) ->
 
 func draw_markers(s: float) -> void:
     var cam: Camera3D = g.cam
+    var sz: Vector2 = g.sz
+    var ctr := sz * 0.5
     for e in g.enemies:
         var wp: Vector3 = e.n.position
-        if cam.is_position_behind(wp):
-            continue
+        var behind := cam.is_position_behind(wp)
         var sp := cam.unproject_position(wp)
         var lk: bool = (e == g.lock_c)
         var locked: bool = lk and g.lock_t > 0.8
         var col := AC if locked else RC
+        var mg := 44.0 * s
+        if behind or sp.x < mg or sp.x > sz.x - mg or sp.y < mg or sp.y > sz.y - mg:
+            # off screen: arrow on the screen edge pointing toward the enemy
+            var dir := sp - ctr
+            if behind:
+                dir = -dir
+            if dir.length() < 1.0:
+                dir = Vector2(0, 1)
+            dir = dir.normalized()
+            var kk := minf((sz.x * 0.5 - mg) / maxf(0.001, absf(dir.x)), (sz.y * 0.5 - mg) / maxf(0.001, absf(dir.y)))
+            var apt := ctr + dir * kk
+            var perp := Vector2(-dir.y, dir.x)
+            draw_colored_polygon(PackedVector2Array([apt + dir * 14.0 * s, apt - dir * 6.0 * s + perp * 10.0 * s, apt - dir * 6.0 * s - perp * 10.0 * s]), col)
+            txt("%d" % int(wp.distance_to(g.pj.global_position)), apt - dir * 24.0 * s, int(11.0 * s), col)
+            continue
         var r := (16.0 if lk else 9.0) * s
         if lk:
             draw_rect(Rect2(sp - Vector2(r, r), Vector2(r, r) * 2.0), col, false, 2.0 * s)
@@ -113,12 +129,28 @@ func draw_menu(s: float, sz: Vector2) -> void:
         var pr: bool = (b[2] == 1 or b[2] == 5 or b[2] == 7)
         draw_btn(b[0], b[1], pr, s)
 
+func draw_sun(s: float, sz: Vector2) -> void:
+    var cam: Camera3D = g.cam
+    var sd: Vector3 = g.sun_dir
+    var look: Vector3 = -cam.global_transform.basis.z
+    var d := look.dot(sd)
+    if d < 0.35:
+        return
+    var inten := clampf((d - 0.35) / 0.65, 0.0, 1.0)
+    var sp := cam.unproject_position(cam.global_position + sd * 3000.0)
+    var ctr := sz * 0.5
+    for i in 6:
+        draw_circle(sp, (14.0 + i * 16.0) * s * (0.6 + inten), Color(1.0, 0.95, 0.75, 0.06 * inten))
+    for j in 4:
+        draw_circle(sp.lerp(ctr, 0.5 + j * 0.45), (10.0 + j * 7.0) * s, Color(1.0, 0.9, 0.7, 0.05 * inten))
+
 func _draw() -> void:
     if g == null or font == null:
         return
     var s: float = g.s
     var sz: Vector2 = g.sz
     var cx := sz.x * 0.5
+    draw_sun(s, sz)
     if g.state == 0:
         draw_menu(s, sz)
         return
